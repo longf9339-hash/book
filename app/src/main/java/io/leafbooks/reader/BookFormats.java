@@ -13,7 +13,7 @@ import org.w3c.dom.*;
 import javax.xml.parsers.DocumentBuilderFactory;
 
 final class BookFormats {
-    static final Set<String> TYPES=new HashSet<>(Arrays.asList("epub","pdf","txt","md","markdown","html","htm","xhtml","fb2","docx","odt","cbz","jpg","jpeg","png","webp"));
+    static final Set<String> TYPES=new HashSet<>(Arrays.asList("epub","pdf","txt","md","markdown","html","htm","xhtml","fb2","docx","odt","mobi","rtf","cbz","jpg","jpeg","png","webp"));
     static byte[] read(InputStream in,int max)throws IOException{
         ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[16384];int n;
         while((n=in.read(buf))!=-1){if(out.size()+n>max)throw new IOException("Entry too large");out.write(buf,0,n);}
@@ -55,10 +55,10 @@ final class BookFormats {
         javax.xml.parsers.DocumentBuilder b=factory.newDocumentBuilder();b.setEntityResolver((p,q)->{throw new org.xml.sax.SAXException("External entities disabled");});
         return b.parse(new org.xml.sax.InputSource(new StringReader(s)));
     }
-    static CharSequence text(File f,String type)throws Exception{
+    static CharSequence text(File f,String type)throws Exception{if(type.equals("mobi"))return LegacyText.mobi(f);
         if(type.equals("odt")){try(ZipFile z=new ZipFile(f)){Document d=xml(entry(z,"content.xml",16*1024*1024));NodeList ps=d.getElementsByTagNameNS("urn:oasis:names:tc:opendocument:xmlns:text:1.0","p");StringBuilder out=new StringBuilder();for(int i=0;i<ps.getLength();i++)out.append(ps.item(i).getTextContent()).append("\n\n");return out.toString();}} if(type.equals("docx")){try(ZipFile z=new ZipFile(f)){Document d=xml(entry(z,"word/document.xml",16*1024*1024));NodeList ps=d.getElementsByTagNameNS("*","p");StringBuilder out=new StringBuilder();for(int i=0;i<ps.getLength();i++){NodeList ts=((Element)ps.item(i)).getElementsByTagNameNS("*","t");for(int j=0;j<ts.getLength();j++)out.append(ts.item(j).getTextContent());out.append('\n');}return out.toString();}}
         byte[] b;try(InputStream in=new FileInputStream(f)){b=read(in,16*1024*1024);}
-        if(type.equals("fb2")){Document d=xml(b);NodeList ps=d.getElementsByTagNameNS("*","p");StringBuilder out=new StringBuilder();for(int i=0;i<ps.getLength();i++)out.append(ps.item(i).getTextContent()).append("\n\n");return out.toString();}
+        if(type.equals("rtf"))return LegacyText.rtf(b);if(type.equals("fb2")){Document d=xml(b);NodeList ps=d.getElementsByTagNameNS("*","p");StringBuilder out=new StringBuilder();for(int i=0;i<ps.getLength();i++)out.append(ps.item(i).getTextContent()).append("\n\n");return out.toString();}
         String s=decode(b);if(Arrays.asList("html","htm","xhtml").contains(type)){s=s.replaceAll("(?is)<(script|style|head)[^>]*>.*?</\\1\\s*>","");return Html.fromHtml(s,Html.FROM_HTML_MODE_LEGACY).toString();}
         return s;
     }
