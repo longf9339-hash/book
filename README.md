@@ -54,3 +54,6 @@ EPUB 为无 DRM 文本阅读，尚不支持完整富文本排版、图片、笔�
 MIT License.
 
 <!-- Rebuild v0.4.1 after signing configuration. -->
+
+## v0.4.2
+- 优化主页视觉层次、封面间距、搜索框、导入按钮和书源卡片；保留横屏及签名配置。
