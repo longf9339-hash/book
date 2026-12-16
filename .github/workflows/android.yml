@@ -71,6 +71,6 @@ jobs:
         run: rm -f "$RUNNER_TEMP/leafbooks-signing.jks"
       - uses: actions/upload-artifact@v4
         with:
-          name: LeafBooks-0.2.0-APK
+          name: LeafBooks-0.3.0-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
