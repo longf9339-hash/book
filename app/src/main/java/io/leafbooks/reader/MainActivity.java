@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
     private static final String[] SOURCE_URLS={"https://www.gutenberg.org/","https://standardebooks.org/ebooks","https://www.aozora.gr.jp/","https://doabooks.org/","https://openstax.org/subjects","https://wikisource.org/"};
     private ParcelFileDescriptor pdfFd; private Bitmap pageBitmap;
     private boolean recent=false; private int font=19, theme=0;
-    private String query=""; private android.speech.tts.TextToSpeech speech; private boolean speechReady=false, autoScroll=false; private final Handler readerHandler=new Handler(Looper.getMainLooper()); private int lineGap=5, marginExtra=0, letterGap=0;
+    private String query=""; private Book coverTarget; private float brightnessStart; private long readingStarted; private final ArrayDeque<Uri> importQueue=new ArrayDeque<>(); private android.speech.tts.TextToSpeech speech; private boolean speechReady=false, autoScroll=false; private final Handler readerHandler=new Handler(Looper.getMainLooper()); private int lineGap=5, marginExtra=0, letterGap=0;
     private int lang=0, gestures=3; private boolean reverse=false; private float downX,downY; private long downTime; private boolean tracking=false;
     private String tr(String zh,String ja,String en){return lang==1?ja:lang==2?en:zh;}
     private int widthDp(){return getResources().getConfiguration().screenWidthDp;}
@@ -97,7 +97,7 @@ public class MainActivity extends Activity {
     }
     private void drawShelf(){
         shelf.removeAllViews();ArrayList<Book> list=new ArrayList<>();
-        for(Book b:books)if((!recent||b.opened>0)&&(b.title+" "+b.author).toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))list.add(b);
+        for(Book b:books)if((!recent||b.opened>0)&&(b.title+" "+b.author+" "+getPreferences(0).getString("category_"+b.id,"")).toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))list.add(b);
         if(recent)list.sort((a,b)->Long.compare(b.opened,a.opened));
         if(list.isEmpty()){TextView empty=text(books.isEmpty()?tr("从这里开启下一段故事。\n\n导入 EPUB、PDF 或 TXT 文件。","次の物語をここから。\n\nEPUB、PDF、TXT を追加してください。","Your next story starts here.\n\nImport an EPUB, PDF or TXT file."):tr("没有匹配的书籍","該当する本がありません","No matching books"),18,0xff81786e);empty.setGravity(Gravity.CENTER);empty.setPadding(dp(16),dp(compact()?16:60),dp(16),dp(compact()?16:60));shelf.addView(empty);return;}
         TextView count=text(tr("共 "+list.size()+" 本书",list.size()+" 冊",list.size()+" books"),13,0xff81786e);count.setPadding(dp(8),0,0,dp(12));shelf.addView(count);
@@ -111,22 +111,22 @@ public class MainActivity extends Activity {
                 LinearLayout cover=vertical();cover.setBackground(bg(COVERS[Math.floorMod(b.id.hashCode(),COVERS.length)],6));cover.setPadding(dp(14),dp(16),dp(12),dp(16));cover.setGravity(Gravity.CENTER_VERTICAL);
                 TextView kind=text(b.type.toUpperCase(Locale.ROOT),11,0xffeee3d2);cover.addView(kind);
                 TextView title=text(b.title,21,Color.WHITE);title.setTypeface(Typeface.SERIF,Typeface.BOLD);title.setMaxLines(5);cover.addView(title,new LinearLayout.LayoutParams(-1,0,1));
-                TextView author=text(b.author.isEmpty()?"LEAFBOOKS":b.author,12,0xffeee3d2);author.setMaxLines(2);cover.addView(author);Bitmap originalCover=BitmapFactory.decodeFile(coverFile(b).getAbsolutePath());if(originalCover!=null){ImageView image=new ImageView(this);image.setImageBitmap(originalCover);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setBackground(bg(0xffeeeae2,6));image.setClipToOutline(true);cell.addView(image,new LinearLayout.LayoutParams(-1,dp(coverHeight)));image.setElevation(dp(1));}else{cell.addView(cover,new LinearLayout.LayoutParams(-1,dp(coverHeight)));cover.setElevation(dp(1));}
+                TextView author=text(b.author.isEmpty()?"LEAFBOOKS":b.author,12,0xffeee3d2);author.setMaxLines(2);cover.addView(author);BitmapFactory.Options coverOptions=new BitmapFactory.Options();coverOptions.inSampleSize=2;Bitmap originalCover=BitmapFactory.decodeFile(coverFile(b).getAbsolutePath(),coverOptions);if(originalCover!=null){ImageView image=new ImageView(this);image.setImageBitmap(originalCover);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setBackground(bg(0xffeeeae2,6));image.setClipToOutline(true);cell.addView(image,new LinearLayout.LayoutParams(-1,dp(coverHeight)));image.setElevation(dp(1));}else{cell.addView(cover,new LinearLayout.LayoutParams(-1,dp(coverHeight)));cover.setElevation(dp(1));}
                 TextView label=text(b.title,14,INK);label.setTypeface(null,Typeface.BOLD);label.setMaxLines(2);label.setPadding(0,dp(8),0,0);cell.addView(label);
                 cell.addView(text(b.opened==0?tr("尚未阅读","未読","Not started"):(b.type.equals("txt")?tr("继续阅读","続きを読む","Continue reading"):tr("第 "+(b.page+1)+" 页／章",(b.page+1)+" ページ／章","Page / chapter "+(b.page+1))),12,0xff81786e));
-                cell.setOnClickListener(v->open(b));cell.setOnLongClickListener(v->{new AlertDialog.Builder(this).setTitle(b.title).setItems(new String[]{tr("删除书籍","本を削除","Delete book")},(d,w)->new AlertDialog.Builder(this).setMessage(tr("删除本地书籍副本？","本のローカルコピーを削除しますか？","Remove the local copy?")).setNegativeButton(tr("取消","キャンセル","Cancel"),null).setPositiveButton(tr("删除","削除","Delete"),(x,y)->{file(b).delete();coverFile(b).delete();books.remove(b);save();drawShelf();}).show()).show();return true;});
+                cell.addView(text(getPreferences(0).getInt("progress_"+b.id,0)+"% · "+getPreferences(0).getString("category_"+b.id,""),11,0xff81786e));cell.setOnClickListener(v->open(b));cell.setOnLongClickListener(v->{new AlertDialog.Builder(this).setTitle(b.title).setItems(new String[]{tr("删除书籍","本を削除","Delete book"),tr("更换封面","表紙を変更","Change cover"),tr("编辑分类","分類を編集","Edit category")},(d,w)->{if(w==1){coverTarget=b;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,101);return;}if(w==2){EditText field=new EditText(this);field.setText(getPreferences(0).getString("category_"+b.id,""));new AlertDialog.Builder(this).setView(field).setPositiveButton("OK",(a,z)->{getPreferences(0).edit().putString("category_"+b.id,field.getText().toString()).apply();drawShelf();}).show();return;}new AlertDialog.Builder(this).setMessage(tr("删除本地书籍副本？","本のローカルコピーを削除しますか？","Remove the local copy?")).setNegativeButton(tr("取消","キャンセル","Cancel"),null).setPositiveButton(tr("删除","削除","Delete"),(x,y)->{file(b).delete();coverFile(b).delete();books.remove(b);save();drawShelf();}).show();}).show();return true;});
             }shelf.addView(row);
         }
         
     }
-    private void pick(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,IMPORT);}
-    @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(req==IMPORT&&result==RESULT_OK&&data!=null&&data.getData()!=null)importBook(data.getData());}
-    private void importBook(Uri uri){
+    private void pick(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);startActivityForResult(i,IMPORT);}
+    @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(result!=RESULT_OK||data==null)return;if(req==101&&coverTarget!=null&&data.getData()!=null){try(InputStream in=getContentResolver().openInputStream(data.getData())){Bitmap b=BookFormats.bitmap(BookFormats.read(in,32*1024*1024),600);if(b!=null){try(FileOutputStream out=new FileOutputStream(coverFile(coverTarget))){b.compress(Bitmap.CompressFormat.JPEG,90,out);}b.recycle();drawShelf();}}catch(Exception e){toast("Cover unavailable");}coverTarget=null;}else if(req==IMPORT){if(data.getClipData()!=null){for(int j=0;j<data.getClipData().getItemCount();j++)importQueue.add(data.getClipData().getItemAt(j).getUri());}else if(data.getData()!=null)importQueue.add(data.getData());nextImport();}}
+    private void nextImport(){if(!importQueue.isEmpty())importBook(importQueue.removeFirst());} private void importBook(Uri uri){
         String name="file".equals(uri.getScheme())?new File(uri.getPath()).getName().replaceFirst("^[0-9a-f-]{36}-",""):"book";
         try(Cursor c=getContentResolver().query(uri,null,null,null,null)){if(c!=null&&c.moveToFirst()){int idx=c.getColumnIndex(OpenableColumns.DISPLAY_NAME);if(idx>=0)name=c.getString(idx);}}catch(Exception ignored){}
         if(name==null)name="book";final String original=name;
         int dot=name.lastIndexOf('.');String type=dot<0?"":name.substring(dot+1).toLowerCase(Locale.ROOT);
-        if(!BookFormats.TYPES.contains(type)){toast(tr("暂不支持此格式，请转换为 EPUB 或 PDF","未対応形式です。EPUB または PDF に変換してください","Unsupported format. Convert to EPUB or PDF."));return;}
+        if(!BookFormats.TYPES.contains(type)){toast(tr("暂不支持此格式，请转换为 EPUB 或 PDF","未対応形式です。EPUB または PDF に変換してください","Unsupported format. Convert to EPUB or PDF."));nextImport();return;}
         final String title=name.substring(0,dot);
         ProgressDialog dialog=new ProgressDialog(this);dialog.setMessage(tr("正在导入书籍…","本を追加中…","Importing book…"));dialog.setCancelable(false);dialog.show();
         new Thread(()->{
@@ -137,13 +137,13 @@ public class MainActivity extends Activity {
                     if(in==null)throw new IOException("Cannot open file");byte[] buf=new byte[32768];int n;long total=0;
                     while((n=in.read(buf))!=-1){total+=n;if(total>128L*1024*1024)throw new IOException("Book exceeds 128 MB");out.write(buf,0,n);}
                 }
-                if(type.equals("epub")){Epub e=Epub.read(file(b));if(!e.title.isEmpty())b.title=e.title;b.author=e.author;}
+                String digest=digest(file(b));for(Book existing:books){if(digest.equals(digest(file(existing))))throw new IOException("Duplicate book");}if(type.equals("epub")){Epub e=Epub.read(file(b));if(!e.title.isEmpty())b.title=e.title;b.author=e.author;}
                 if(type.equals("pdf")){try(ParcelFileDescriptor p=ParcelFileDescriptor.open(file(b),ParcelFileDescriptor.MODE_READ_ONLY);PdfRenderer r=new PdfRenderer(p)){if(r.getPageCount()<1)throw new IOException("Empty PDF");}}
                 if(type.equals("cbz"))BookFormats.comic(file(b));
                 else if(!type.equals("epub")&&!type.equals("pdf")&&!BookFormats.image("x."+type))BookFormats.text(file(b),type);
                 extractCover(b);getPreferences(0).edit().putBoolean("cover_attempt_"+b.id,true).apply();
-                Book done=b;runOnUiThread(()->{if("file".equals(uri.getScheme()))new File(uri.getPath()).delete();dialog.dismiss();books.add(done);save();query="";recent=false;home();});
-            }catch(Exception e){if(b!=null){file(b).delete();coverFile(b).delete();}runOnUiThread(()->{if("file".equals(uri.getScheme()))new File(uri.getPath()).delete();dialog.dismiss();toast(tr("无法导入：","追加できません：","Cannot import: ")+original);});}
+                Book done=b;runOnUiThread(()->{if("file".equals(uri.getScheme()))new File(uri.getPath()).delete();dialog.dismiss();books.add(done);save();query="";recent=false;home();nextImport();});
+            }catch(Exception e){if(b!=null){file(b).delete();coverFile(b).delete();}runOnUiThread(()->{if("file".equals(uri.getScheme()))new File(uri.getPath()).delete();dialog.dismiss();toast(tr("无法导入：","追加できません：","Cannot import: ")+original);nextImport();});}
         }).start();
     }
     private SeekBar settingSlider(LinearLayout pane,String label,int max,int value){pane.addView(text(label,14,INK));SeekBar bar=new SeekBar(this);bar.setMax(max);bar.setProgress(value);pane.addView(bar);return bar;}
@@ -155,9 +155,9 @@ public class MainActivity extends Activity {
     private int TextToSpeechQueue(){return android.speech.tts.TextToSpeech.QUEUE_ADD;}
     private void searchText(){EditText input=new EditText(this);new AlertDialog.Builder(this).setTitle(tr("搜索文字","文字検索","Search text")).setView(input).setPositiveButton(tr("搜索","検索","Search"),(d,w)->{String q=input.getText().toString();if(q.isEmpty()||active==null)return;try{ArrayList<String> hits=new ArrayList<>();ArrayList<Integer> pages=new ArrayList<>(),positions=new ArrayList<>();for(int p=0;p<total()&&hits.size()<100;p++){if(pdf!=null||comicPages!=null)break;String content=(epub!=null?Epub.chapter(file(active),epub.chapters.get(p)):BookFormats.text(file(active),active.type)).toString();int at=content.toLowerCase(Locale.ROOT).indexOf(q.toLowerCase(Locale.ROOT));if(at>=0){pages.add(p);positions.add(at);hits.add((p+1)+" · "+content.substring(Math.max(0,at-15),Math.min(content.length(),at+q.length()+30)));}}if(hits.isEmpty()){toast(tr("没有结果","結果なし","No results"));return;}new AlertDialog.Builder(this).setItems(hits.toArray(new String[0]),(a,b)->{active.page=pages.get(b);active.offset=0;refresh();TextView body=readingBody();if(body!=null)body.post(()->{if(body.getLayout()!=null)readerScroll.scrollTo(0,body.getLayout().getLineTop(body.getLayout().getLineForOffset(Math.min(body.length(),positions.get(b)))));});}).show();}catch(Exception e){toast("Search unavailable");}}).setNegativeButton(tr("取消","キャンセル","Cancel"),null).show();}
     private void notes(){if(active==null)return;remember();String key="notes_"+active.id;JSONArray a;try{a=new JSONArray(getPreferences(0).getString(key,"[]"));}catch(Exception e){a=new JSONArray();}final JSONArray entries=a;String[] labels=new String[a.length()];for(int i=0;i<labels.length;i++){JSONObject n=a.optJSONObject(i);labels[i]=(n.optInt("page")+1)+" · "+n.optString("text");}new AlertDialog.Builder(this).setTitle(tr("书签与笔记","しおりとメモ","Bookmarks and notes")).setItems(labels,(d,w)->{JSONObject n=entries.optJSONObject(w);active.page=n.optInt("page");active.offset=n.optInt("offset");refresh();}).setPositiveButton(tr("添加","追加","Add"),(d,w)->{EditText input=new EditText(this);new AlertDialog.Builder(this).setView(input).setPositiveButton(tr("保存","保存","Save"),(x,y)->{try{entries.put(new JSONObject().put("page",active.page).put("offset",active.offset).put("text",input.getText().toString()));getPreferences(0).edit().putString(key,entries.toString()).apply();}catch(Exception ignored){}}).show();}).show();}
-    private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+    private String digest(File f)throws Exception{java.security.MessageDigest md=java.security.MessageDigest.getInstance("SHA-256");try(InputStream in=new FileInputStream(f)){byte[] buf=new byte[32768];int n;while((n=in.read(buf))!=-1)md.update(buf,0,n);}return android.util.Base64.encodeToString(md.digest(),android.util.Base64.NO_WRAP);} private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     private void open(Book b){
-        active=b;controls=false;active.opened=System.currentTimeMillis();save();
+        active=b;readingStarted=SystemClock.elapsedRealtime();controls=false;active.opened=System.currentTimeMillis();save();
         try{
             if(b.type.equals("epub"))epub=Epub.read(file(b));
             else if(b.type.equals("pdf")){pdfFd=ParcelFileDescriptor.open(file(b),ParcelFileDescriptor.MODE_READ_ONLY);pdf=new PdfRenderer(pdfFd);}
@@ -168,7 +168,7 @@ public class MainActivity extends Activity {
     private int total(){return epub!=null?epub.chapters.size():pdf!=null?pdf.getPageCount():comicPages!=null?comicPages.size():1;}
     private boolean dark(){return theme==2||theme==3||(theme==4&&(getResources().getConfiguration().uiMode&48)==32);} private int paper(){return theme==3?Color.BLACK:dark()?0xff171717:theme==1?0xfff3e6ca:PAPER;}
     private int ink(){return dark()?0xffe5dfd4:INK;}
-    private void remember(){if(active!=null){if(readerScroll!=null)active.offset=readerScroll.getScrollY();save();}}
+    private void remember(){if(active!=null){if(readingStarted>0){long now=SystemClock.elapsedRealtime();String key="reading_ms_"+active.id;getPreferences(0).edit().putLong(key,getPreferences(0).getLong(key,0)+Math.max(0,now-readingStarted)).apply();readingStarted=now;}if(readerScroll!=null){active.offset=readerScroll.getScrollY();View child=readerScroll.getChildAt(0);float fraction=child==null?0:Math.min(1f,active.offset/(float)Math.max(1,child.getHeight()-readerScroll.getHeight()));getPreferences(0).edit().putInt("progress_"+active.id,Math.min(100,(int)(100*(active.page+fraction)/Math.max(1,total())))).apply();}save();}}
     private void closePdf(){if(pdf!=null){try{pdf.close();}catch(Exception ignored){}pdf=null;}if(pdfFd!=null){try{pdfFd.close();}catch(Exception ignored){}pdfFd=null;}if(pageBitmap!=null){pageBitmap.recycle();pageBitmap=null;}}
     private void render()throws Exception{
         active.page=Math.max(0,Math.min(total()-1,active.page));screen(paper());
@@ -215,12 +215,12 @@ public class MainActivity extends Activity {
     @Override public boolean dispatchTouchEvent(MotionEvent e){
         if(active==null||readerScroll==null)return super.dispatchTouchEvent(e);
         int action=e.getActionMasked();float x=e.getRawX(),y=e.getRawY();
-        if(action==MotionEvent.ACTION_DOWN){int[] pos=new int[2];readerScroll.getLocationOnScreen(pos);tracking=y>=pos[1]&&y<pos[1]+readerScroll.getHeight()&&x>=pos[0]&&x<pos[0]+readerScroll.getWidth();downX=x;downY=y;downTime=e.getEventTime();}
-        if(action==MotionEvent.ACTION_POINTER_DOWN||action==MotionEvent.ACTION_CANCEL)tracking=false;
+        if(action==MotionEvent.ACTION_DOWN){int[] pos=new int[2];readerScroll.getLocationOnScreen(pos);tracking=y>=pos[1]&&y<pos[1]+readerScroll.getHeight()&&x>=pos[0]&&x<pos[0]+readerScroll.getWidth();downX=x;downY=y;downTime=e.getEventTime();brightnessStart=getWindow().getAttributes().screenBrightness;if(brightnessStart<0)brightnessStart=.5f;}
+        if(action==MotionEvent.ACTION_MOVE&&tracking&&downX<dp(24)&&Math.abs(y-downY)>dp(25)){WindowManager.LayoutParams a=getWindow().getAttributes();a.screenBrightness=Math.max(.05f,Math.min(1f,brightnessStart+(downY-y)/Math.max(1,readerScroll.getHeight())));getWindow().setAttributes(a);return true;}if(action==MotionEvent.ACTION_POINTER_DOWN||action==MotionEvent.ACTION_CANCEL)tracking=false;
         if(action==MotionEvent.ACTION_UP&&tracking){tracking=false;float dx=x-downX,dy=y-downY;long elapsed=e.getEventTime()-downTime;int delta=0;
             if((gestures&1)!=0&&Math.abs(dx)>dp(65)&&Math.abs(dx)>Math.abs(dy)*1.6f&&elapsed<900)delta=dx<0?1:-1;
             else if(Math.abs(dx)<dp(10)&&Math.abs(dy)<dp(10)&&elapsed<250){int[] pos=new int[2];readerScroll.getLocationOnScreen(pos);float fraction=(x-pos[0])/readerScroll.getWidth();if(fraction>=.22f&&fraction<=.78f){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();controls=!controls;applyControls();return true;}if((gestures&2)!=0){if(fraction<.22f)delta=-1;else if(fraction>.78f)delta=1;}}
-            if(delta!=0){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();turn(reverse?-delta:delta);return true;}
+            if(delta!=0){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();turn((reverse^(comicPages!=null&&getPreferences(0).getBoolean("comic_rtl",false)))?-delta:delta);return true;}
         }
         return super.dispatchTouchEvent(e);
     }
@@ -306,8 +306,8 @@ public class MainActivity extends Activity {
         pane.addView(text(tr("翻页手势","ページ操作","Page gestures"),16,INK));
         CheckBox swipe=new CheckBox(this);swipe.setText(tr("左右滑动","左右スワイプ","Horizontal swipe"));swipe.setChecked((gestures&1)!=0);pane.addView(swipe);
         CheckBox tap=new CheckBox(this);tap.setText(tr("点击屏幕两侧","画面左右のタップ","Tap screen edges"));tap.setChecked((gestures&2)!=0);pane.addView(tap);
-        CheckBox rev=new CheckBox(this);rev.setText(tr("反转翻页方向","ページ送り方向を反転","Reverse page direction"));rev.setChecked(reverse);pane.addView(rev);
-        new AlertDialog.Builder(this).setTitle(tr("软件设置","アプリ設定","App settings")).setView(pane).setNegativeButton(tr("取消","キャンセル","Cancel"),null).setPositiveButton(tr("保存","保存","Save"),(d,w)->{remember();lang=languages.getSelectedItemPosition();gestures=(swipe.isChecked()?1:0)|(tap.isChecked()?2:0);reverse=rev.isChecked();save();if(active==null)home();else refresh();}).show();
+        CheckBox rev=new CheckBox(this);rev.setText(tr("反转翻页方向","ページ送り方向を反転","Reverse page direction"));rev.setChecked(reverse);pane.addView(rev);CheckBox rtl=new CheckBox(this);rtl.setText(tr("漫画从右向左","漫画右から左","Right-to-left comics"));rtl.setChecked(getPreferences(0).getBoolean("comic_rtl",false));pane.addView(rtl);
+        new AlertDialog.Builder(this).setTitle(tr("软件设置","アプリ設定","App settings")).setView(pane).setNegativeButton(tr("取消","キャンセル","Cancel"),null).setPositiveButton(tr("保存","保存","Save"),(d,w)->{remember();lang=languages.getSelectedItemPosition();gestures=(swipe.isChecked()?1:0)|(tap.isChecked()?2:0);reverse=rev.isChecked();getPreferences(0).edit().putBoolean("comic_rtl",rtl.isChecked()).apply();save();if(active==null)home();else refresh();}).show();
     }
     private void move(int delta){if(active==null)return;int next=active.page+delta;if(next<0||next>=total())return;active.page=next;active.offset=0;save();refresh();}
     private void refresh(){try{render();}catch(Exception e){toast(tr("无法显示书籍","本を表示できません","Unable to display book"));home();}}
