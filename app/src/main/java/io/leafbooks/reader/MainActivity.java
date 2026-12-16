@@ -26,7 +26,9 @@ public class MainActivity extends Activity {
     private final ArrayList<Book> books=new ArrayList<>();
     private LinearLayout root, shelf; private ScrollView readerScroll;
     private Book active; private Epub epub; private PdfRenderer pdf;
-    private ArrayList<String> comicPages; private LinearLayout readerBar; private boolean controls=false; private WebView browser; private boolean sourcesOpen=false;
+    private ArrayList<String> comicPages; private LinearLayout readerBar; private boolean controls=false; private WebView browser; private boolean sourcesOpen=false; private boolean downloading=false;
+    private static final String[] SOURCE_NAMES={"Project Gutenberg","Standard Ebooks","青空文庫","DOAB","OpenStax","Wikisource"};
+    private static final String[] SOURCE_URLS={"https://www.gutenberg.org/","https://standardebooks.org/ebooks","https://www.aozora.gr.jp/","https://doabooks.org/","https://openstax.org/subjects","https://wikisource.org/"};
     private ParcelFileDescriptor pdfFd; private Bitmap pageBitmap;
     private boolean recent=false; private int font=19, theme=0;
     private String query="";
@@ -63,14 +65,14 @@ public class MainActivity extends Activity {
     private void home(){
         remember();closeBrowser();sourcesOpen=false;closePdf();active=null;epub=null;comicPages=null;readerScroll=null;controls=false;screen(PAPER);
         LinearLayout top=horizontal();top.setPadding(dp(22),dp(16),dp(10),0);
-        TextView name=text(recent?tr("正在阅读","読書中","Reading now"):tr("书库","ライブラリ","Library"),32,INK);name.setTypeface(null,Typeface.BOLD);top.addView(name,new LinearLayout.LayoutParams(0,-2,1));top.addView(button(tr("＋ 导入","＋ 追加","＋ Import"),this::pick));top.addView(button("⚙",this::appSettings));root.addView(top);
+        TextView name=text(tr("我的图书","マイ本棚","My books"),32,INK);name.setTypeface(null,Typeface.BOLD);top.addView(name,new LinearLayout.LayoutParams(0,-2,1));top.addView(button(tr("＋ 导入","＋ 追加","＋ Import"),this::pick));top.addView(button("⚙",this::appSettings));root.addView(top);
         TextView sub=text(tr("LEAFBOOKS · 私人书库","LEAFBOOKS · マイライブラリ","LEAFBOOKS · YOUR LIBRARY"),11,0xff81786e);sub.setPadding(dp(24),dp(4),dp(20),dp(16));root.addView(sub);
         EditText search=new EditText(this);search.setSingleLine(true);search.setTextSize(15);search.setHint(tr("搜索书籍","本を検索","Search books"));search.setText(query);search.setPadding(dp(14),0,dp(14),0);search.setBackground(bg(0xffeeece7,12));
         LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(46));sp.setMargins(dp(22),0,dp(22),dp(10));root.addView(search,sp);
+        LinearLayout filter=horizontal();filter.addView(button(recent?tr("全部图书","すべての本","All books"):tr("最近阅读","最近読んだ本","Recently read"),()->{recent=!recent;home();}),new LinearLayout.LayoutParams(0,-2,1));filter.addView(button(tr("书源收藏","書籍サイトの設定","Pinned sources"),this::choosePinned),new LinearLayout.LayoutParams(0,-2,1));root.addView(filter);
         ScrollView sc=new ScrollView(this);shelf=vertical();shelf.setPadding(dp(14),dp(10),dp(14),dp(16));sc.addView(shelf);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav=horizontal();nav.setBackgroundColor(0xfff2eee7);
-        nav.addView(button(tr("◷ 正在阅读","◷ 読書中","◷ Reading now"),()->{recent=true;home();}),new LinearLayout.LayoutParams(0,dp(56),1));
-        nav.addView(button(tr("▤ 书库","▤ ライブラリ","▤ Library"),()->{recent=false;home();}),new LinearLayout.LayoutParams(0,dp(56),1));nav.addView(button(tr("书源","書籍サイト","Sources"),this::sources),new LinearLayout.LayoutParams(0,dp(56),1));root.addView(nav);
+        nav.addView(button(tr("书源","書籍サイト","Sources"),this::sources),new LinearLayout.LayoutParams(-1,dp(56)));root.addView(nav);
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int c){query=s.toString();drawShelf();}public void afterTextChanged(Editable e){}});
         root.setFocusableInTouchMode(true);root.requestFocus();drawShelf();migrateCovers();
     }
@@ -85,7 +87,7 @@ public class MainActivity extends Activity {
         shelf.removeAllViews();ArrayList<Book> list=new ArrayList<>();
         for(Book b:books)if((!recent||b.opened>0)&&(b.title+" "+b.author).toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))list.add(b);
         if(recent)list.sort((a,b)->Long.compare(b.opened,a.opened));
-        if(list.isEmpty()){TextView empty=text(books.isEmpty()?tr("从这里开启下一段故事。\n\n导入 EPUB、PDF 或 TXT 文件。","次の物語をここから。\n\nEPUB、PDF、TXT を追加してください。","Your next story starts here.\n\nImport an EPUB, PDF or TXT file."):tr("没有匹配的书籍","該当する本がありません","No matching books"),18,0xff81786e);empty.setGravity(Gravity.CENTER);empty.setPadding(dp(16),dp(60),dp(16),dp(60));shelf.addView(empty);return;}
+        if(list.isEmpty()){TextView empty=text(books.isEmpty()?tr("从这里开启下一段故事。\n\n导入 EPUB、PDF 或 TXT 文件。","次の物語をここから。\n\nEPUB、PDF、TXT を追加してください。","Your next story starts here.\n\nImport an EPUB, PDF or TXT file."):tr("没有匹配的书籍","該当する本がありません","No matching books"),18,0xff81786e);empty.setGravity(Gravity.CENTER);empty.setPadding(dp(16),dp(60),dp(16),dp(60));shelf.addView(empty);addPinned(shelf);return;}
         TextView count=text(tr("共 "+list.size()+" 本书",list.size()+" 冊",list.size()+" books"),13,0xff81786e);count.setPadding(dp(8),0,0,dp(12));shelf.addView(count);
         int cols=Math.max(1,Math.min(6,(widthDp()-28)/140));
         int coverHeight=Math.max(120,Math.min(280,Math.round(((widthDp()-28f)/cols-16)*1.43f)));
@@ -103,6 +105,7 @@ public class MainActivity extends Activity {
                 cell.setOnClickListener(v->open(b));cell.setOnLongClickListener(v->{new AlertDialog.Builder(this).setTitle(b.title).setItems(new String[]{tr("删除书籍","本を削除","Delete book")},(d,w)->new AlertDialog.Builder(this).setMessage(tr("删除本地书籍副本？","本のローカルコピーを削除しますか？","Remove the local copy?")).setNegativeButton(tr("取消","キャンセル","Cancel"),null).setPositiveButton(tr("删除","削除","Delete"),(x,y)->{file(b).delete();coverFile(b).delete();books.remove(b);save();drawShelf();}).show()).show();return true;});
             }shelf.addView(row);
         }
+        addPinned(shelf);
     }
     private void pick(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,IMPORT);}
     @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(req==IMPORT&&result==RESULT_OK&&data!=null&&data.getData()!=null)importBook(data.getData());}
@@ -203,13 +206,27 @@ public class MainActivity extends Activity {
 
     private void closeBrowser(){if(browser!=null){CookieManager.getInstance().flush();browser.stopLoading();browser.destroy();browser=null;}}
     private boolean https(String url){try{Uri u=Uri.parse(url);return "https".equalsIgnoreCase(u.getScheme())&&u.getHost()!=null&&u.getUserInfo()==null;}catch(Exception e){return false;}}
+    private Set<String> pinned(){return new HashSet<>(getPreferences(0).getStringSet("pinned_sources",Collections.emptySet()));}
+    private void togglePin(String url){Set<String> p=pinned();if(!p.add(url))p.remove(url);getPreferences(0).edit().putStringSet("pinned_sources",p).apply();}
+    private void addPinned(LinearLayout parent){
+        if(!query.trim().isEmpty())return;
+        TextView h=text(tr("常用书源","お気に入り書籍サイト","Pinned sources"),20,INK);h.setTypeface(null,Typeface.BOLD);h.setPadding(dp(8),dp(18),dp(8),dp(8));parent.addView(h);
+        Set<String> p=pinned();for(int i=0;i<SOURCE_URLS.length;i++){final String u=SOURCE_URLS[i];if(p.contains(u))parent.addView(button(SOURCE_NAMES[i],()->openWeb(u)));}
+        String custom=getPreferences(0).getString("custom_source","");if(!custom.isEmpty()&&p.contains(custom)&&https(custom))parent.addView(button(Uri.parse(custom).getHost(),()->openWeb(custom)));
+        parent.addView(button(tr("＋ 选择主页书源","＋ お気に入りを選択","＋ Choose pinned sources"),this::choosePinned));
+    }
+    private void choosePinned(){
+        ArrayList<String> labels=new ArrayList<>(Arrays.asList(SOURCE_NAMES)),urls=new ArrayList<>(Arrays.asList(SOURCE_URLS));String custom=getPreferences(0).getString("custom_source","");
+        if(!custom.isEmpty()&&https(custom)){labels.add(Uri.parse(custom).getHost());urls.add(custom);}
+        Set<String> selection=pinned();boolean[] checks=new boolean[urls.size()];for(int i=0;i<checks.length;i++)checks[i]=selection.contains(urls.get(i));
+        new AlertDialog.Builder(this).setTitle(tr("固定到主页底部","ホーム画面に固定","Pin to home")).setMultiChoiceItems(labels.toArray(new String[0]),checks,(d,i,on)->{if(on)selection.add(urls.get(i));else selection.remove(urls.get(i));}).setNegativeButton(tr("取消","キャンセル","Cancel"),null).setPositiveButton(tr("保存","保存","Save"),(d,w)->{getPreferences(0).edit().putStringSet("pinned_sources",selection).apply();if(sourcesOpen)sources();else drawShelf();}).show();
+    }
     private void sources(){
         closeBrowser();sourcesOpen=true;screen(PAPER);
         LinearLayout bar=horizontal();bar.addView(button(tr("‹ 书库","‹ 本棚","‹ Library"),this::home));TextView heading=text(tr("在线书源","オンライン書籍","Book sources"),25,INK);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));root.addView(bar);
         ScrollView sc=new ScrollView(this);LinearLayout list=vertical();list.setPadding(dp(18),dp(12),dp(18),dp(20));sc.addView(list);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
-        String[] titles={"Project Gutenberg","Standard Ebooks","青空文庫","DOAB","OpenStax","Wikisource"};
-        String[] links={"https://www.gutenberg.org/","https://standardebooks.org/ebooks","https://www.aozora.gr.jp/","https://doabooks.org/","https://openstax.org/subjects","https://wikisource.org/"};
-        for(int i=0;i<titles.length;i++){final String url=links[i];list.addView(button(titles[i],()->openWeb(url)),new LinearLayout.LayoutParams(-1,dp(56)));}
+        list.addView(button(tr("选择主页书源","ホームの書籍サイトを選択","Choose pinned sources"),this::choosePinned));
+        for(int i=0;i<SOURCE_NAMES.length;i++){final String url=SOURCE_URLS[i];LinearLayout row=horizontal();row.addView(button(SOURCE_NAMES[i],()->openWeb(url)),new LinearLayout.LayoutParams(0,dp(56),1));row.addView(button(pinned().contains(url)?"★":"☆",()->{togglePin(url);sources();}));list.addView(row);}
         TextView help=text(tr("使用获授权的书源。站点登录状态由网站管理。下载支持格式后自动导入。","正規の配信元をご利用ください。ログイン状態はサイトに依存します。対応ファイルは自動追加されます。","Use authorized sources. Sign-in lifetime depends on the site. Supported downloads are imported."),14,INK);list.addView(help);
         String custom=getPreferences(0).getString("custom_source","");
         if(!custom.isEmpty()&&https(custom))list.addView(button(tr("我的授权书源","マイ書籍サイト","My authorized source")+"\n"+Uri.parse(custom).getHost(),()->openWeb(custom)));
@@ -218,41 +235,66 @@ public class MainActivity extends Activity {
     private void openWeb(String url){
         if(!https(url))return;closeBrowser();sourcesOpen=true;screen(PAPER);LinearLayout bar=horizontal();bar.addView(button("‹",()->{if(browser!=null&&browser.canGoBack())browser.goBack();else sources();}));
         TextView host=text(Uri.parse(url).getHost(),14,INK);host.setSingleLine(true);host.setEllipsize(android.text.TextUtils.TruncateAt.END);bar.addView(host,new LinearLayout.LayoutParams(0,-2,1));bar.addView(button("↻",()->{if(browser!=null)browser.reload();}));bar.addView(button(tr("关闭","閉じる","Close"),this::sources));root.addView(bar);
-        browser=new WebView(this);WebSettings ws=browser.getSettings();ws.setJavaScriptEnabled(true);ws.setDomStorageEnabled(true);ws.setAllowFileAccess(false);ws.setAllowContentAccess(false);ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);ws.setJavaScriptCanOpenWindowsAutomatically(false);ws.setSupportMultipleWindows(false);ws.setSafeBrowsingEnabled(true);CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(browser,false);
+        ProgressBar loading=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);loading.setMax(100);root.addView(loading,new LinearLayout.LayoutParams(-1,dp(3)));
+        browser=new WebView(this);browser.setWebChromeClient(new WebChromeClient(){@Override public void onProgressChanged(WebView v,int p){loading.setProgress(p);loading.setVisibility(p>=100?View.GONE:View.VISIBLE);}});WebSettings ws=browser.getSettings();ws.setJavaScriptEnabled(true);ws.setDomStorageEnabled(true);ws.setAllowFileAccess(false);ws.setAllowContentAccess(false);ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);ws.setJavaScriptCanOpenWindowsAutomatically(false);ws.setSupportMultipleWindows(false);ws.setUserAgentString(ws.getUserAgentString());ws.setSafeBrowsingEnabled(true);CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(browser,false);
         browser.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return !https(r.getUrl().toString());}
             @Override public void onPageFinished(WebView v,String u){host.setText(Uri.parse(u).getHost());CookieManager.getInstance().flush();}
         });browser.setDownloadListener((u,agent,disposition,mime,length)->{
-            if(!https(u)){toast(tr("不支持此下载链接","このダウンロードは非対応です","Unsupported download link"));return;}
-            String name=URLUtil.guessFileName(u,disposition,mime);String type=name.contains(".")?name.substring(name.lastIndexOf('.')+1).toLowerCase(Locale.ROOT):"";
-            if(!BookFormats.TYPES.contains(type)){toast(tr("该下载格式暂不支持","未対応ファイル形式です","Unsupported download format"));return;}
-            new AlertDialog.Builder(this).setTitle(tr("下载并导入","ダウンロードして追加","Download and import")).setMessage(name+"\n"+Uri.parse(u).getHost()).setNegativeButton(tr("取消","キャンセル","Cancel"),null).setPositiveButton(tr("下载","ダウンロード","Download"),(d,w)->downloadBook(u,name,agent)).show();
-        });root.addView(browser,new LinearLayout.LayoutParams(-1,0,1));browser.loadUrl(url);
+            if(!https(u)){new AlertDialog.Builder(this).setTitle(tr("此下载需要网站浏览器","ブラウザが必要なダウンロード","Browser download required")).setMessage(tr("该网站使用临时链接或网页脚本生成文件。可尝试在系统浏览器中下载，再导入本地文件。","一時リンクやスクリプトによるファイルです。外部ブラウザで保存してから追加してください。","This site uses a temporary or script-generated link. Try downloading in your external browser, then import the file.")).setNegativeButton(tr("取消","キャンセル","Cancel"),null).setPositiveButton(tr("打开浏览器","ブラウザで開く","Open browser"),(d,w)->externalBrowser()).show();return;}
+            confirmDownload(u,agent,disposition,mime);
+        });
+        browser.setOnLongClickListener(v->{WebView.HitTestResult hit=browser.getHitTestResult();String link=hit.getExtra();if(link!=null&&https(link)&&(hit.getType()==WebView.HitTestResult.SRC_ANCHOR_TYPE||hit.getType()==WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE)){new AlertDialog.Builder(this).setItems(new String[]{tr("下载此链接","リンクをダウンロード","Download link"),tr("打开浏览器","ブラウザで開く","Open browser")},(d,w)->{if(w==0)confirmDownload(link,browser.getSettings().getUserAgentString(),null,null);else externalBrowser();}).show();return true;}return false;});
+        bar.addView(button("↗",this::externalBrowser));root.addView(browser,new LinearLayout.LayoutParams(-1,0,1));browser.loadUrl(url);
     }
-    private void downloadBook(String url,String filename,String agent){
-        ProgressDialog progress=new ProgressDialog(this);progress.setMessage(tr("正在下载…","ダウンロード中…","Downloading…"));progress.setCancelable(false);progress.show();
+    private void externalBrowser(){if(browser==null)return;String u=browser.getUrl();if(u!=null&&https(u))try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u)));}catch(Exception e){toast(tr("无法打开浏览器","ブラウザを開けません","Unable to open browser"));}}
+    private String ext(String name){int dot=name.lastIndexOf('.');return dot<0?"":name.substring(dot+1).toLowerCase(Locale.ROOT);}
+    private void confirmDownload(String u,String agent,String disposition,String mime){
+        if(downloading){toast(tr("已有下载任务","ダウンロード中です","Download already running"));return;}
+        String name=URLUtil.guessFileName(u,disposition,mime);String ref=browser==null?null:browser.getUrl();
+        new AlertDialog.Builder(this).setTitle(tr("下载并导入","ダウンロードして追加","Download and import")).setMessage(name+"\n"+Uri.parse(u).getHost()).setNegativeButton(tr("取消","キャンセル","Cancel"),null).setPositiveButton(tr("下载","ダウンロード","Download"),(d,w)->downloadBook(u,name,agent,ref)).show();
+    }
+    private String sizeLabel(long n){return n>=1048576?String.format(Locale.ROOT,"%.1f MB",n/1048576.0):String.format(Locale.ROOT,"%.1f KB",n/1024.0);}
+    private void downloadBook(String url,String filename,String agent,String referer){
+        if(downloading)return;downloading=true;java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean(false);
+        LinearLayout pane=vertical();pane.setPadding(dp(22),dp(12),dp(22),dp(12));TextView label=text(filename,16,INK),status=text(tr("正在连接…","接続中…","Connecting…"),14,INK);
+        ProgressBar meter=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);meter.setMax(100);meter.setIndeterminate(true);pane.addView(label);pane.addView(meter);pane.addView(status);
+        AlertDialog progress=new AlertDialog.Builder(this).setTitle(tr("下载图书","本をダウンロード","Download book")).setView(pane).setNegativeButton(tr("取消下载","中止","Cancel download"),(d,w)->cancelled.set(true)).setCancelable(false).create();progress.show();
         new Thread(()->{
-            File target=null;HttpURLConnection connection=null;
+            File target=null;HttpURLConnection connection=null;String failure="";long start=SystemClock.elapsedRealtime();
             try{
                 File dir=new File(getCacheDir(),"downloads");if(!dir.exists()&&!dir.mkdirs())throw new IOException("Cache unavailable");
-                String safe=filename.replaceAll("[^\\p{L}\\p{N} ._()-]","_");if(safe.length()>180)safe=safe.substring(safe.length()-180);if(safe.startsWith("."))safe="book"+safe;target=new File(dir,UUID.randomUUID()+"-"+safe);
-                String current=url;
+                String current=url;String chosen=filename;long length=-1;
                 for(int redirects=0;;redirects++){
-                    if(!https(current)||redirects>6)throw new IOException("Unsafe redirect");
-                    connection=(HttpURLConnection)new URL(current).openConnection();connection.setInstanceFollowRedirects(false);connection.setConnectTimeout(15000);connection.setReadTimeout(30000);if(agent!=null)connection.setRequestProperty("User-Agent",agent);
+                    if(cancelled.get())throw new InterruptedIOException("Cancelled");
+                    if(!https(current)||redirects>8)throw new IOException("Redirect");
+                    connection=(HttpURLConnection)new URL(current).openConnection();connection.setInstanceFollowRedirects(false);connection.setConnectTimeout(15000);connection.setReadTimeout(20000);connection.setRequestProperty("Accept","*/*");connection.setRequestProperty("Accept-Encoding","identity");if(agent!=null)connection.setRequestProperty("User-Agent",agent);
+                    if(referer!=null&&https(referer)){Uri a=Uri.parse(referer),b=Uri.parse(current);if(a.getHost().equalsIgnoreCase(b.getHost())&&a.getPort()==b.getPort())connection.setRequestProperty("Referer",referer);}
                     String cookie=CookieManager.getInstance().getCookie(current);if(cookie!=null)connection.setRequestProperty("Cookie",cookie);
-                    int status=connection.getResponseCode();if(status>=300&&status<400){String next=connection.getHeaderField("Location");if(next==null)throw new IOException("Missing redirect");current=new URL(new URL(current),next).toString();connection.disconnect();connection=null;continue;}
-                    if(status!=200||connection.getContentLengthLong()>128L*1024*1024)throw new IOException("Download failed");
-                    try(InputStream in=connection.getInputStream();OutputStream out=new FileOutputStream(target)){byte[] b=new byte[32768];int n;long total=0;while((n=in.read(b))!=-1){total+=n;if(total>128L*1024*1024)throw new IOException("Book too large");out.write(b,0,n);}}
-                    break;
+                    int code=connection.getResponseCode();if(code>=300&&code<400){String next=connection.getHeaderField("Location");if(next==null)throw new IOException("Redirect");current=new URL(new URL(current),next).toString();connection.disconnect();connection=null;continue;}
+                    if(code!=200){failure="HTTP "+code;throw new IOException(failure);}
+                    length=connection.getContentLengthLong();if(length>128L*1024*1024){failure=tr("文件超过 128 MB","128 MB を超えています","File exceeds 128 MB");throw new IOException(failure);}
+                    String ct=connection.getContentType();String disposition=connection.getHeaderField("Content-Disposition");
+                    if(disposition!=null||!BookFormats.TYPES.contains(ext(chosen))){String guess=URLUtil.guessFileName(current,disposition,ct==null?null:ct.split(";")[0]);if(BookFormats.TYPES.contains(ext(guess)))chosen=guess;}
+                    if(ct!=null&&ct.toLowerCase(Locale.ROOT).contains("text/html")&&!(Arrays.asList("html","htm","xhtml").contains(ext(chosen))&&disposition!=null)){failure=tr("服务器返回网页而非电子书，请检查登录或下载权限","電子書籍ではなくページが返されました。ログインを確認してください","Server returned a webpage instead of a book. Check login and permissions.");throw new IOException(failure);}
+                    if(!BookFormats.TYPES.contains(ext(chosen))){failure=tr("未识别文件格式","ファイル形式を認識できません","Unrecognized file type");throw new IOException(failure);}
+                    String safe=chosen.replaceAll("[^\\p{L}\\p{N} ._()-]","_");if(safe.length()>180)safe=safe.substring(safe.length()-180);if(safe.startsWith("."))safe="book"+safe;target=new File(dir,UUID.randomUUID()+"-"+safe);
+                    final String display=safe;final long expected=length;runOnUiThread(()->{label.setText(display);meter.setIndeterminate(expected<=0);});
+                    try(InputStream in=connection.getInputStream();OutputStream out=new FileOutputStream(target)){
+                        byte[] buf=new byte[32768];int n;long bytes=0,last=0;long began=SystemClock.elapsedRealtime();
+                        while((n=in.read(buf))!=-1){if(cancelled.get()||isFinishing())throw new InterruptedIOException("Cancelled");bytes+=n;if(bytes>128L*1024*1024||SystemClock.elapsedRealtime()-start>300000)throw new IOException("Limit");out.write(buf,0,n);long now=SystemClock.elapsedRealtime();
+                            if(now-last>=200){last=now;final long got=bytes;final int pct=expected>0?(int)Math.min(100,got*100/expected):0;final String detail=(expected>0?pct+"%  ":"")+sizeLabel(got)+(expected>0?" / "+sizeLabel(expected):"")+"  ·  "+sizeLabel(got*1000/Math.max(1,now-began))+"/s";runOnUiThread(()->{if(progress.isShowing()){meter.setProgress(pct);status.setText(detail);}});}
+                        }
+                        if(bytes==0||(expected>0&&bytes!=expected))throw new IOException("Incomplete download");
+                    }break;
                 }
-                File done=target;runOnUiThread(()->{progress.dismiss();if(!isFinishing())importBook(Uri.fromFile(done));else done.delete();});
-            }catch(Exception e){if(target!=null)target.delete();runOnUiThread(()->{progress.dismiss();toast(tr("下载失败","ダウンロードに失敗しました","Download failed"));});}
+                if(cancelled.get())throw new InterruptedIOException("Cancelled");File done=target;runOnUiThread(()->{downloading=false;progress.dismiss();if(!isFinishing()&&!isDestroyed()&&!cancelled.get()){toast(tr("下载完成，正在导入","ダウンロード完了、追加中","Downloaded, importing"));importBook(Uri.fromFile(done));}else done.delete();});
+            }catch(Exception e){if(target!=null)target.delete();final String reason=failure.isEmpty()?tr("连接超时、文件不完整或网络错误","接続・通信エラー","Connection timed out or download incomplete"):failure;runOnUiThread(()->{downloading=false;progress.dismiss();if(!cancelled.get()&&!isFinishing()&&!isDestroyed())new AlertDialog.Builder(this).setTitle(tr("下载失败","ダウンロード失敗","Download failed")).setMessage(reason).setNegativeButton(tr("关闭","閉じる","Close"),null).setNeutralButton(tr("系统浏览器","外部ブラウザ","External browser"),(d,w)->externalBrowser()).setPositiveButton(tr("重试","再試行","Retry"),(d,w)->downloadBook(url,filename,agent,referer)).show();});}
             finally{if(connection!=null)connection.disconnect();}
         }).start();
     }
 
-    private void appSettings(){
+        private void appSettings(){
         LinearLayout pane=vertical();pane.setPadding(dp(20),dp(12),dp(20),dp(12));
         pane.addView(text(tr("界面语言","表示言語","Language"),16,INK));
         Spinner languages=new Spinner(this);languages.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"简体中文","日本語","English"}));languages.setSelection(lang);pane.addView(languages);
