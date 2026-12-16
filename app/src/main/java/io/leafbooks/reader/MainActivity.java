@@ -35,6 +35,16 @@ public class MainActivity extends Activity {
     private int lang=0, gestures=3; private boolean reverse=false; private float downX,downY; private long downTime; private boolean tracking=false;
     private String tr(String zh,String ja,String en){return lang==1?ja:lang==2?en:zh;}
     private int widthDp(){return getResources().getConfiguration().screenWidthDp;}
+    private boolean landscape(){return getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;}
+    private boolean compact(){return getResources().getConfiguration().screenHeightDp<480;}
+    private int readingAnchor(){if(readerScroll==null||!(readerScroll.getChildAt(0) instanceof TextView))return -1;TextView body=(TextView)readerScroll.getChildAt(0);android.text.Layout layout=body.getLayout();if(layout==null)return -1;int y=Math.max(0,readerScroll.getScrollY()-body.getTotalPaddingTop());return layout.getLineStart(layout.getLineForVertical(y));}
+    @Override public void onConfigurationChanged(android.content.res.Configuration config){
+        int anchor=readingAnchor();remember();super.onConfigurationChanged(config);
+        if(browser!=null){browser.requestLayout();return;}
+        if(active!=null){refresh();if(anchor>=0&&readerScroll!=null){ScrollView target=readerScroll;target.post(()->{if(target!=readerScroll||!(target.getChildAt(0) instanceof TextView))return;TextView body=(TextView)target.getChildAt(0);android.text.Layout layout=body.getLayout();if(layout!=null){int line=layout.getLineForOffset(Math.min(anchor,body.length()));target.scrollTo(0,layout.getLineTop(line)+body.getTotalPaddingTop());remember();}});}return;}
+        if(sourcesOpen){sources();return;}
+        int y=shelf!=null&&shelf.getParent() instanceof ScrollView?((ScrollView)shelf.getParent()).getScrollY():0;home();if(shelf.getParent() instanceof ScrollView){ScrollView target=(ScrollView)shelf.getParent();target.post(()->target.scrollTo(0,y));}
+    }
     private static class Book {
         String id,title,author,type;
         int page=0,offset=0; long opened=0;
@@ -53,7 +63,7 @@ public class MainActivity extends Activity {
     private File coverFile(Book b){return new File(getFilesDir(),b.id+".cover.jpg");}
     private void extractCover(Book b){File target=coverFile(b);if(target.exists())return;try{Bitmap image=BookFormats.cover(file(b),b.type);if(image!=null){try(FileOutputStream out=new FileOutputStream(target)){image.compress(Bitmap.CompressFormat.JPEG,90,out);}finally{image.recycle();}}}catch(Exception ignored){target.delete();}}
     private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);return t;}
-    private TextView button(String s,Runnable action){TextView t=text(s,16,ACCENT);t.setGravity(Gravity.CENTER);t.setPadding(dp(12),dp(12),dp(12),dp(12));t.setOnClickListener(v->action.run());return t;}
+    private TextView button(String s,Runnable action){TextView t=text(s,16,ACCENT);t.setGravity(Gravity.CENTER);t.setPadding(dp(12),dp(compact()?7:12),dp(12),dp(compact()?7:12));t.setOnClickListener(v->action.run());return t;}
     private LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private LinearLayout horizontal(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
     private GradientDrawable bg(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
@@ -64,15 +74,15 @@ public class MainActivity extends Activity {
     }
     private void home(){
         remember();closeBrowser();sourcesOpen=false;closePdf();active=null;epub=null;comicPages=null;readerScroll=null;controls=false;screen(PAPER);
-        LinearLayout top=horizontal();top.setPadding(dp(22),dp(16),dp(10),0);
-        TextView name=text(tr("我的图书","マイ本棚","My books"),32,INK);name.setTypeface(null,Typeface.BOLD);top.addView(name,new LinearLayout.LayoutParams(0,-2,1));top.addView(button(tr("＋ 导入","＋ 追加","＋ Import"),this::pick));top.addView(button("⚙",this::appSettings));root.addView(top);
-        TextView sub=text(tr("LEAFBOOKS · 私人书库","LEAFBOOKS · マイライブラリ","LEAFBOOKS · YOUR LIBRARY"),11,0xff81786e);sub.setPadding(dp(24),dp(4),dp(20),dp(16));root.addView(sub);
+        LinearLayout top=horizontal();top.setPadding(dp(22),dp(compact()?2:16),dp(10),0);
+        TextView name=text(tr("我的图书","マイ本棚","My books"),compact()?23:32,INK);name.setTypeface(null,Typeface.BOLD);top.addView(name,new LinearLayout.LayoutParams(0,-2,1));top.addView(button(tr("＋ 导入","＋ 追加","＋ Import"),this::pick));top.addView(button("⚙",this::appSettings));root.addView(top);
+        TextView sub=text(tr("LEAFBOOKS · 私人书库","LEAFBOOKS · マイライブラリ","LEAFBOOKS · YOUR LIBRARY"),11,0xff81786e);sub.setPadding(dp(24),dp(4),dp(20),dp(16));if(!compact())root.addView(sub);
         EditText search=new EditText(this);search.setSingleLine(true);search.setTextSize(15);search.setHint(tr("搜索书籍","本を検索","Search books"));search.setText(query);search.setPadding(dp(14),0,dp(14),0);search.setBackground(bg(0xffeeece7,12));
-        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(46));sp.setMargins(dp(22),0,dp(22),dp(10));root.addView(search,sp);
-        LinearLayout filter=horizontal();filter.addView(button(recent?tr("全部图书","すべての本","All books"):tr("最近阅读","最近読んだ本","Recently read"),()->{recent=!recent;home();}),new LinearLayout.LayoutParams(0,-2,1));filter.addView(button(tr("书源收藏","書籍サイトの設定","Pinned sources"),this::choosePinned),new LinearLayout.LayoutParams(0,-2,1));root.addView(filter);
+        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(compact()?36:46));sp.setMargins(dp(22),0,dp(22),dp(compact()?2:10));if(!compact())root.addView(search,sp);
+        LinearLayout filter=horizontal();filter.addView(button(recent?tr("全部图书","すべての本","All books"):tr("最近阅读","最近読んだ本","Recently read"),()->{recent=!recent;home();}),new LinearLayout.LayoutParams(0,-2,1));filter.addView(button(tr("书源收藏","書籍サイトの設定","Pinned sources"),this::choosePinned),new LinearLayout.LayoutParams(0,-2,1));if(compact()){LinearLayout searchRow=horizontal();LinearLayout.LayoutParams compactSearch=new LinearLayout.LayoutParams(0,dp(36),1);compactSearch.setMargins(dp(14),0,dp(8),0);searchRow.addView(search,compactSearch);searchRow.addView(filter,new LinearLayout.LayoutParams(0,-2,1));root.addView(searchRow);}else root.addView(filter);
         ScrollView sc=new ScrollView(this);shelf=vertical();shelf.setPadding(dp(14),dp(10),dp(14),dp(16));sc.addView(shelf);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav=horizontal();nav.setBackgroundColor(0xfff2eee7);
-        nav.addView(button(tr("书源","書籍サイト","Sources"),this::sources),new LinearLayout.LayoutParams(-1,dp(56)));root.addView(nav);
+        nav.addView(button(tr("书源","書籍サイト","Sources"),this::sources),new LinearLayout.LayoutParams(-1,dp(compact()?42:56)));root.addView(nav);
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int c){query=s.toString();drawShelf();}public void afterTextChanged(Editable e){}});
         root.setFocusableInTouchMode(true);root.requestFocus();drawShelf();migrateCovers();
     }
@@ -87,10 +97,10 @@ public class MainActivity extends Activity {
         shelf.removeAllViews();ArrayList<Book> list=new ArrayList<>();
         for(Book b:books)if((!recent||b.opened>0)&&(b.title+" "+b.author).toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))list.add(b);
         if(recent)list.sort((a,b)->Long.compare(b.opened,a.opened));
-        if(list.isEmpty()){TextView empty=text(books.isEmpty()?tr("从这里开启下一段故事。\n\n导入 EPUB、PDF 或 TXT 文件。","次の物語をここから。\n\nEPUB、PDF、TXT を追加してください。","Your next story starts here.\n\nImport an EPUB, PDF or TXT file."):tr("没有匹配的书籍","該当する本がありません","No matching books"),18,0xff81786e);empty.setGravity(Gravity.CENTER);empty.setPadding(dp(16),dp(60),dp(16),dp(60));shelf.addView(empty);addPinned(shelf);return;}
+        if(list.isEmpty()){TextView empty=text(books.isEmpty()?tr("从这里开启下一段故事。\n\n导入 EPUB、PDF 或 TXT 文件。","次の物語をここから。\n\nEPUB、PDF、TXT を追加してください。","Your next story starts here.\n\nImport an EPUB, PDF or TXT file."):tr("没有匹配的书籍","該当する本がありません","No matching books"),18,0xff81786e);empty.setGravity(Gravity.CENTER);empty.setPadding(dp(16),dp(compact()?16:60),dp(16),dp(compact()?16:60));shelf.addView(empty);addPinned(shelf);return;}
         TextView count=text(tr("共 "+list.size()+" 本书",list.size()+" 冊",list.size()+" books"),13,0xff81786e);count.setPadding(dp(8),0,0,dp(12));shelf.addView(count);
-        int cols=Math.max(1,Math.min(6,(widthDp()-28)/140));
-        int coverHeight=Math.max(120,Math.min(280,Math.round(((widthDp()-28f)/cols-16)*1.43f)));
+        int cols=Math.max(1,Math.min(8,(widthDp()-28)/(compact()?118:140)));
+        int coverHeight=Math.max(90,Math.min(compact()?155:280,Math.round(((widthDp()-28f)/cols-16)*1.43f)));
         for(int i=0;i<list.size();i+=cols){
             LinearLayout row=horizontal();row.setGravity(Gravity.TOP);
             for(int j=0;j<cols;j++){
@@ -161,15 +171,15 @@ public class MainActivity extends Activity {
                 float scale=Math.min(2f,Math.min(1800f/p.getWidth(),2400f/p.getHeight()));
                 pageBitmap=Bitmap.createBitmap(Math.max(1,Math.round(p.getWidth()*scale)),Math.max(1,Math.round(p.getHeight()*scale)),Bitmap.Config.ARGB_8888);pageBitmap.eraseColor(Color.WHITE);p.render(pageBitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
             }
-            ImageView im=new ImageView(this);im.setAdjustViewBounds(true);im.setScaleType(ImageView.ScaleType.FIT_CENTER);im.setImageBitmap(pageBitmap);readerScroll.addView(im,new ScrollView.LayoutParams(-1,-2));
+            ImageView im=new ImageView(this);im.setAdjustViewBounds(!landscape());im.setScaleType(ImageView.ScaleType.FIT_CENTER);im.setImageBitmap(pageBitmap);readerScroll.addView(im,new ScrollView.LayoutParams(-1,landscape()?-1:-2));if(landscape()){ScrollView viewport=readerScroll;viewport.addOnLayoutChangeListener((v,left,top,right,bottom,ol,ot,orr,ob)->{int h=bottom-top;if(h>0&&im.getLayoutParams().height!=h){im.getLayoutParams().height=h;im.requestLayout();}});}
         }else if(comicPages!=null||BookFormats.image("x."+active.type)){
             if(comicPages!=null)pageBitmap=BookFormats.comicPage(file(active),comicPages.get(active.page),1800);else try(InputStream in=new FileInputStream(file(active))){pageBitmap=BookFormats.bitmap(BookFormats.read(in,32*1024*1024),1800);}
-            if(pageBitmap==null)throw new IOException("Invalid image");ImageView im=new ImageView(this);im.setAdjustViewBounds(true);im.setScaleType(ImageView.ScaleType.FIT_CENTER);im.setImageBitmap(pageBitmap);readerScroll.addView(im,new ScrollView.LayoutParams(-1,-2));
+            if(pageBitmap==null)throw new IOException("Invalid image");ImageView im=new ImageView(this);im.setAdjustViewBounds(!landscape());im.setScaleType(ImageView.ScaleType.FIT_CENTER);im.setImageBitmap(pageBitmap);readerScroll.addView(im,new ScrollView.LayoutParams(-1,landscape()?-1:-2));if(landscape()){ScrollView viewport=readerScroll;viewport.addOnLayoutChangeListener((v,left,top,right,bottom,ol,ot,orr,ob)->{int h=bottom-top;if(h>0&&im.getLayoutParams().height!=h){im.getLayoutParams().height=h;im.requestLayout();}});}
         }else{
             CharSequence content;
             if(epub!=null)content=Epub.chapter(file(active),epub.chapters.get(active.page));
             else content=BookFormats.text(file(active),active.type);
-            TextView body=text(content.toString(),font,ink());body.setTypeface(Typeface.SERIF);body.setLineSpacing(dp(5),1.15f);body.setTextIsSelectable(true);int margin=Math.max(16,(widthDp()-720)/2+24);body.setPadding(dp(margin),dp(20),dp(margin),dp(36));readerScroll.addView(body);
+            TextView body=text(content.toString(),font,ink());body.setTypeface(Typeface.SERIF);body.setLineSpacing(dp(5),1.15f);body.setTextIsSelectable(true);int margin=Math.max(16,(widthDp()-(landscape()?780:720))/2+20);body.setPadding(dp(margin),dp(compact()?12:20),dp(margin),dp(compact()?16:36));readerScroll.addView(body);
         }
         int offset=active.offset;ScrollView target=readerScroll;target.post(()->target.scrollTo(0,offset));
     }
