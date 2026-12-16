@@ -2,6 +2,12 @@
 
 一款受 Apple Books 简洁阅读体验启发的独立安卓离线阅读器。无广告、无需应用账号，不使用苹果商标素材。在线书源使用 HTTPS，网站账号由网站管理。
 
+## v0.4.1
+- 横屏紧凑主页，动态书架列数及封面尺寸；窄高屏幕也能自适应。
+- 横竖屏切换保留当前阅读文字位置，PDF/漫画横屏整页适配。
+- 旋转时保持 WebView、登录会话和下载任务，不重建 Activity。
+- 构建产物名区分 signed（固定私钥）和 preview-debug（临时签名）。首次配置私钥可运行 scripts/setup-signing.ps1，脚本自动写入 GitHub Secrets 并触发编译。
+
 ## v0.4.0
 - 主页合并书库与最近阅读筛选，保留独立书源入口；可将常用授权书源固定到主页底部。
 - 网页加载进度条；下载显示文件大小、百分比（服务器提供总大小时）、平均速度，可取消、重试。
@@ -27,7 +33,7 @@
 - Android 8.0+；原生 Java，无第三方运行库。
 
 ## APK
-前往 [Actions](https://github.com/longf9339-hash/book/actions)，选择成功的 Build APK，下载 LeafBooks-0.4.0-APK，解压安装。
+前往 [Actions](https://github.com/longf9339-hash/book/actions)，选择成功的 Build APK，下载 LeafBooks-0.4.1-signed-APK（已配置私钥）或 LeafBooks-0.4.1-preview-debug-APK（测试版），解压安装。
 
 ## 签名及覆盖安装
 应用 ID 保持为 io.leafbooks.reader，版本号递增。要覆盖安装，必须使用与已安装 APK 相同的私钥。v0.1.0 的 CI 使用临时 debug 签名，未保存私钥，无法保证与其覆盖安装兼容。
