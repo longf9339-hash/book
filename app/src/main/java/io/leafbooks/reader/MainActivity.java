@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
     private static final String[] SOURCE_URLS={"https://www.gutenberg.org/","https://standardebooks.org/ebooks","https://www.aozora.gr.jp/","https://doabooks.org/","https://openstax.org/subjects","https://wikisource.org/"};
     private ParcelFileDescriptor pdfFd; private Bitmap pageBitmap;
     private boolean recent=false; private int font=19, theme=0;
-    private String query="";
+    private String query=""; private android.speech.tts.TextToSpeech speech; private boolean speechReady=false, autoScroll=false; private final Handler readerHandler=new Handler(Looper.getMainLooper()); private int lineGap=5, marginExtra=0, letterGap=0;
     private int lang=0, gestures=3; private boolean reverse=false; private float downX,downY; private long downTime; private boolean tracking=false;
     private String tr(String zh,String ja,String en){return lang==1?ja:lang==2?en:zh;}
     private int widthDp(){return getResources().getConfiguration().screenWidthDp;}
@@ -51,14 +51,14 @@ public class MainActivity extends Activity {
         Book(JSONObject j){id=j.optString("id");title=j.optString("title");author=j.optString("author");type=j.optString("type");page=j.optInt("page");offset=j.optInt("offset");opened=j.optLong("opened");}
         JSONObject json() throws JSONException{return new JSONObject().put("id",id).put("title",title).put("author",author).put("type",type).put("page",page).put("offset",offset).put("opened",opened);}
     }
-    @Override public void onCreate(Bundle b){super.onCreate(b);load();home();if(b!=null){recent=b.getBoolean("recent",false);String id=b.getString("active");if(id!=null){for(Book book:books)if(book.id.equals(id)){open(book);return;}}home();}}
+    @Override public void onCreate(Bundle b){super.onCreate(b);speech=new android.speech.tts.TextToSpeech(this,status->speechReady=status==android.speech.tts.TextToSpeech.SUCCESS);load();home();if(b!=null){recent=b.getBoolean("recent",false);String id=b.getString("active");if(id!=null){for(Book book:books)if(book.id.equals(id)){open(book);return;}}home();}}
     @Override protected void onSaveInstanceState(Bundle b){remember();b.putBoolean("recent",recent);if(active!=null)b.putString("active",active.id);super.onSaveInstanceState(b);}
     private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private void load(){
         try{JSONArray a=new JSONArray(getPreferences(0).getString("books","[]"));for(int i=0;i<a.length();i++){Book b=new Book(a.getJSONObject(i));if(file(b).exists())books.add(b);}}catch(Exception ignored){}
-        font=getPreferences(0).getInt("font",19);theme=getPreferences(0).getInt("theme",0);lang=getPreferences(0).getInt("lang",0);gestures=getPreferences(0).getInt("gestures",3);reverse=getPreferences(0).getBoolean("reverse",false);
+        lineGap=getPreferences(0).getInt("lineGap",5);marginExtra=getPreferences(0).getInt("marginExtra",0);letterGap=getPreferences(0).getInt("letterGap",0);font=getPreferences(0).getInt("font",19);theme=getPreferences(0).getInt("theme",0);lang=getPreferences(0).getInt("lang",0);gestures=getPreferences(0).getInt("gestures",3);reverse=getPreferences(0).getBoolean("reverse",false);
     }
-    private void save(){try{JSONArray a=new JSONArray();for(Book b:books)a.put(b.json());getPreferences(0).edit().putString("books",a.toString()).putInt("font",font).putInt("theme",theme).putInt("lang",lang).putInt("gestures",gestures).putBoolean("reverse",reverse).apply();}catch(Exception ignored){}}
+    private void save(){try{JSONArray a=new JSONArray();for(Book b:books)a.put(b.json());getPreferences(0).edit().putString("books",a.toString()).putInt("lineGap",lineGap).putInt("marginExtra",marginExtra).putInt("letterGap",letterGap).putInt("font",font).putInt("theme",theme).putInt("lang",lang).putInt("gestures",gestures).putBoolean("reverse",reverse).apply();}catch(Exception ignored){}}
     private File file(Book b){return new File(getFilesDir(),b.id+"."+b.type);}
     private File coverFile(Book b){return new File(getFilesDir(),b.id+".cover.jpg");}
     private void extractCover(Book b){File target=coverFile(b);if(target.exists())return;try{Bitmap image=BookFormats.cover(file(b),b.type);if(image!=null){try(FileOutputStream out=new FileOutputStream(target)){image.compress(Bitmap.CompressFormat.JPEG,90,out);}finally{image.recycle();}}}catch(Exception ignored){target.delete();}}
@@ -73,16 +73,18 @@ public class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(color==0xff171717?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     }
     private void home(){
-        remember();closeBrowser();sourcesOpen=false;closePdf();active=null;epub=null;comicPages=null;readerScroll=null;controls=false;screen(PAPER);
+        remember();autoScroll=false;if(speech!=null)speech.stop();closeBrowser();sourcesOpen=false;closePdf();active=null;epub=null;comicPages=null;readerScroll=null;controls=false;screen(PAPER);
         LinearLayout top=horizontal();top.setPadding(dp(22),dp(compact()?2:18),dp(14),dp(4));
-        TextView name=text(tr("我的图书","マイ本棚","My books"),compact()?23:32,INK);name.setTypeface(null,Typeface.BOLD);top.addView(name,new LinearLayout.LayoutParams(0,-2,1));TextView add=button("＋",this::pick);add.setContentDescription(tr("导入图书","本を追加","Import book"));add.setBackground(bg(0xffeee8df,24));top.addView(add,new LinearLayout.LayoutParams(dp(44),dp(44)));top.addView(button("⚙",this::appSettings));root.addView(top);
+        TextView name=text(recent?tr("最近阅读","最近読んだ本","Recently read"):tr("书库","本棚","Library"),compact()?23:32,INK);name.setTypeface(null,Typeface.BOLD);top.addView(name,new LinearLayout.LayoutParams(0,-2,1));TextView add=button("＋",this::pick);add.setContentDescription(tr("导入图书","本を追加","Import book"));add.setBackground(bg(0xffeee8df,24));top.addView(add,new LinearLayout.LayoutParams(dp(44),dp(44)));top.addView(button("⚙",this::appSettings));root.addView(top);
         TextView sub=text(tr("LEAFBOOKS · 私人书库","LEAFBOOKS · マイライブラリ","LEAFBOOKS · YOUR LIBRARY"),11,0xff81786e);sub.setPadding(dp(24),dp(4),dp(20),dp(16));
         EditText search=new EditText(this);search.setSingleLine(true);search.setTextSize(15);search.setHint(tr("搜索书籍","本を検索","Search books"));search.setText(query);search.setPadding(dp(14),0,dp(14),0);search.setBackground(bg(0xffefede8,18));
         LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(compact()?36:46));sp.setMargins(dp(22),0,dp(22),dp(compact()?2:10));if(!compact())root.addView(search,sp);
-        LinearLayout filter=horizontal();filter.addView(button(recent?tr("全部图书","すべての本","All books"):tr("最近阅读","最近読んだ本","Recently read"),()->{recent=!recent;home();}),new LinearLayout.LayoutParams(0,-2,1));if(compact()){LinearLayout searchRow=horizontal();LinearLayout.LayoutParams compactSearch=new LinearLayout.LayoutParams(0,dp(36),1);compactSearch.setMargins(dp(14),0,dp(8),0);searchRow.addView(search,compactSearch);searchRow.addView(filter,new LinearLayout.LayoutParams(0,-2,1));root.addView(searchRow);}else root.addView(filter);
+        if(compact())root.addView(search,sp);
         ScrollView sc=new ScrollView(this);shelf=vertical();shelf.setPadding(dp(14),dp(10),dp(14),dp(16));sc.addView(shelf);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav=horizontal();nav.setBackgroundColor(0xfff5f2ed);
-        TextView sourceNav=button(tr("▤  书源","▤  書籍サイト","▤  Sources"),this::sources);sourceNav.setTypeface(null,Typeface.BOLD);nav.addView(sourceNav,new LinearLayout.LayoutParams(-1,dp(compact()?42:56)));root.addView(nav);
+        nav.addView(button(tr("▤  书库","▤  本棚","▤  Library"),()->{recent=false;query="";home();}),new LinearLayout.LayoutParams(0,dp(compact()?42:56),1));
+        nav.addView(button(tr("◷  最近阅读","◷  最近読んだ本","◷  Recent"),()->{recent=true;query="";home();}),new LinearLayout.LayoutParams(0,dp(compact()?42:56),1));
+        nav.addView(button(tr("◎  书源","◎  書籍サイト","◎  Sources"),this::sources),new LinearLayout.LayoutParams(0,dp(compact()?42:56),1));root.addView(nav);
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int c){query=s.toString();drawShelf();}public void afterTextChanged(Editable e){}});
         root.setFocusableInTouchMode(true);root.requestFocus();drawShelf();migrateCovers();
     }
@@ -144,6 +146,15 @@ public class MainActivity extends Activity {
             }catch(Exception e){if(b!=null){file(b).delete();coverFile(b).delete();}runOnUiThread(()->{if("file".equals(uri.getScheme()))new File(uri.getPath()).delete();dialog.dismiss();toast(tr("无法导入：","追加できません：","Cannot import: ")+original);});}
         }).start();
     }
+    private SeekBar settingSlider(LinearLayout pane,String label,int max,int value){pane.addView(text(label,14,INK));SeekBar bar=new SeekBar(this);bar.setMax(max);bar.setProgress(value);pane.addView(bar);return bar;}
+    @Override public boolean onKeyDown(int key,KeyEvent event){if(active!=null&&(key==KeyEvent.KEYCODE_VOLUME_UP||key==KeyEvent.KEYCODE_VOLUME_DOWN)){turn(key==KeyEvent.KEYCODE_VOLUME_DOWN?1:-1);return true;}return super.onKeyDown(key,event);}
+    private TextView readingBody(){return readerScroll!=null&&readerScroll.getChildAt(0) instanceof TextView?(TextView)readerScroll.getChildAt(0):null;}
+    private void readerTools(){String[] options={tr("全文搜索","全文検索","Search text"),tr("朗读","読み上げ","Read aloud"),tr("停止朗读","読み上げ停止","Stop speech"),tr("自动滚动","自動スクロール","Auto scroll"),tr("书签与笔记","しおりとメモ","Bookmarks and notes"),tr("软件设置","設定","Settings")};new AlertDialog.Builder(this).setItems(options,(d,w)->{switch(w){case 0:searchText();break;case 1:readAloud();break;case 2:if(speech!=null)speech.stop();break;case 3:autoScroll=!autoScroll;if(autoScroll)scrollTick();break;case 4:notes();break;case 5:appSettings();break;}}).show();}
+    private void scrollTick(){if(!autoScroll||active==null||readerScroll==null)return;int y=readerScroll.getScrollY();readerScroll.scrollBy(0,dp(1));if(y==readerScroll.getScrollY()){autoScroll=false;return;}readerHandler.postDelayed(this::scrollTick,35);}
+    private void readAloud(){TextView body=readingBody();if(!speechReady||body==null){toast(tr("朗读不可用","読み上げ不可","Speech unavailable"));return;}new AlertDialog.Builder(this).setItems(new String[]{"中文","日本語","English"},(d,w)->{Locale locale=w==0?Locale.CHINESE:w==1?Locale.JAPANESE:Locale.ENGLISH;if(speech.setLanguage(locale)<0){toast(tr("请安装系统语音","音声をインストールしてください","Install system voice"));return;}String content=body.getText().toString();int start=Math.max(0,readingAnchor());speech.stop();for(int i=start;i<content.length();i+=3000)speech.speak(content.substring(i,Math.min(i+3000,content.length())),TextToSpeechQueue(),null,"leaf-"+i);}).show();}
+    private int TextToSpeechQueue(){return android.speech.tts.TextToSpeech.QUEUE_ADD;}
+    private void searchText(){EditText input=new EditText(this);new AlertDialog.Builder(this).setTitle(tr("搜索文字","文字検索","Search text")).setView(input).setPositiveButton(tr("搜索","検索","Search"),(d,w)->{String q=input.getText().toString();if(q.isEmpty()||active==null)return;try{ArrayList<String> hits=new ArrayList<>();ArrayList<Integer> pages=new ArrayList<>(),positions=new ArrayList<>();for(int p=0;p<total()&&hits.size()<100;p++){if(pdf!=null||comicPages!=null)break;String content=(epub!=null?Epub.chapter(file(active),epub.chapters.get(p)):BookFormats.text(file(active),active.type)).toString();int at=content.toLowerCase(Locale.ROOT).indexOf(q.toLowerCase(Locale.ROOT));if(at>=0){pages.add(p);positions.add(at);hits.add((p+1)+" · "+content.substring(Math.max(0,at-15),Math.min(content.length(),at+q.length()+30)));}}if(hits.isEmpty()){toast(tr("没有结果","結果なし","No results"));return;}new AlertDialog.Builder(this).setItems(hits.toArray(new String[0]),(a,b)->{active.page=pages.get(b);active.offset=0;refresh();TextView body=readingBody();if(body!=null)body.post(()->{if(body.getLayout()!=null)readerScroll.scrollTo(0,body.getLayout().getLineTop(body.getLayout().getLineForOffset(Math.min(body.length(),positions.get(b)))));});}).show();}catch(Exception e){toast("Search unavailable");}}).setNegativeButton(tr("取消","キャンセル","Cancel"),null).show();}
+    private void notes(){if(active==null)return;remember();String key="notes_"+active.id;JSONArray a;try{a=new JSONArray(getPreferences(0).getString(key,"[]"));}catch(Exception e){a=new JSONArray();}final JSONArray entries=a;String[] labels=new String[a.length()];for(int i=0;i<labels.length;i++){JSONObject n=a.optJSONObject(i);labels[i]=(n.optInt("page")+1)+" · "+n.optString("text");}new AlertDialog.Builder(this).setTitle(tr("书签与笔记","しおりとメモ","Bookmarks and notes")).setItems(labels,(d,w)->{JSONObject n=entries.optJSONObject(w);active.page=n.optInt("page");active.offset=n.optInt("offset");refresh();}).setPositiveButton(tr("添加","追加","Add"),(d,w)->{EditText input=new EditText(this);new AlertDialog.Builder(this).setView(input).setPositiveButton(tr("保存","保存","Save"),(x,y)->{try{entries.put(new JSONObject().put("page",active.page).put("offset",active.offset).put("text",input.getText().toString()));getPreferences(0).edit().putString(key,entries.toString()).apply();}catch(Exception ignored){}}).show();}).show();}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     private void open(Book b){
         active=b;controls=false;active.opened=System.currentTimeMillis();save();
@@ -155,8 +166,8 @@ public class MainActivity extends Activity {
         }catch(Exception e){toast(tr("无法打开书籍","本を開けません","Cannot open book"));home();}
     }
     private int total(){return epub!=null?epub.chapters.size():pdf!=null?pdf.getPageCount():comicPages!=null?comicPages.size():1;}
-    private int paper(){return theme==2?0xff171717:theme==1?0xfff3e6ca:PAPER;}
-    private int ink(){return theme==2?0xffe5dfd4:INK;}
+    private boolean dark(){return theme==2||theme==3||(theme==4&&(getResources().getConfiguration().uiMode&48)==32);} private int paper(){return theme==3?Color.BLACK:dark()?0xff171717:theme==1?0xfff3e6ca:PAPER;}
+    private int ink(){return dark()?0xffe5dfd4:INK;}
     private void remember(){if(active!=null){if(readerScroll!=null)active.offset=readerScroll.getScrollY();save();}}
     private void closePdf(){if(pdf!=null){try{pdf.close();}catch(Exception ignored){}pdf=null;}if(pdfFd!=null){try{pdfFd.close();}catch(Exception ignored){}pdfFd=null;}if(pageBitmap!=null){pageBitmap.recycle();pageBitmap=null;}}
     private void render()throws Exception{
@@ -164,7 +175,7 @@ public class MainActivity extends Activity {
         if(pageBitmap!=null){pageBitmap.recycle();pageBitmap=null;}
         LinearLayout bar=horizontal();bar.addView(button(tr("‹ 书库","‹ 本棚","‹ Library"),this::home));
         TextView title=text(active.title,15,ink());title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        bar.addView(button("≡",this::contents));bar.addView(button("Aa",this::settings));bar.addView(button("⚙",this::appSettings));root.addView(bar);readerBar=bar;applyControls();
+        bar.addView(button("≡",this::contents));bar.addView(button("Aa",this::settings));bar.addView(button("⋯",this::readerTools));root.addView(bar);readerBar=bar;applyControls();
         readerScroll=new ScrollView(this);readerScroll.setFillViewport(true);root.addView(readerScroll,new LinearLayout.LayoutParams(-1,0,1));
         if(pdf!=null){
             try(PdfRenderer.Page p=pdf.openPage(active.page)){
@@ -179,13 +190,13 @@ public class MainActivity extends Activity {
             CharSequence content;
             if(epub!=null)content=Epub.chapter(file(active),epub.chapters.get(active.page));
             else content=BookFormats.text(file(active),active.type);
-            TextView body=text(content.toString(),font,ink());body.setTypeface(Typeface.SERIF);body.setLineSpacing(dp(5),1.15f);body.setTextIsSelectable(true);int margin=Math.max(16,(widthDp()-(landscape()?780:720))/2+20);body.setPadding(dp(margin),dp(compact()?12:20),dp(margin),dp(compact()?16:36));readerScroll.addView(body);
+            TextView body=text(content.toString(),font,ink());body.setTypeface(Typeface.SERIF);body.setLineSpacing(dp(lineGap),1.15f);body.setLetterSpacing(letterGap/100f);body.setTextIsSelectable(true);int margin=Math.max(16,(widthDp()-(landscape()?780:720))/2+20);margin+=marginExtra;body.setPadding(dp(margin),dp(compact()?12:20),dp(margin),dp(compact()?16:36));readerScroll.addView(body);
         }
         int offset=active.offset;ScrollView target=readerScroll;target.post(()->target.scrollTo(0,offset));
     }
     private void applyControls(){
         if(readerBar!=null)readerBar.setVisibility(controls?View.VISIBLE:View.GONE);
-        int flags=theme==2?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        int flags=dark()?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         if(!controls)flags|=View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
         getWindow().getDecorView().setSystemUiVisibility(flags);
     }
@@ -301,17 +312,17 @@ public class MainActivity extends Activity {
     private void move(int delta){if(active==null)return;int next=active.page+delta;if(next<0||next>=total())return;active.page=next;active.offset=0;save();refresh();}
     private void refresh(){try{render();}catch(Exception e){toast(tr("无法显示书籍","本を表示できません","Unable to display book"));home();}}
     private void contents(){
-        if(total()==1)return;EditText input=new EditText(this);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);input.setHint("1 – "+total());
+        if(epub!=null){String[] names=new String[total()];for(int i=0;i<names.length;i++)names[i]=(i+1)+" · "+epub.chapters.get(i);new AlertDialog.Builder(this).setTitle(tr("章节目录","目次","Contents")).setItems(names,(d,w)->{active.page=w;active.offset=0;refresh();}).show();return;}if(total()==1)return;EditText input=new EditText(this);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);input.setHint("1 – "+total());
         new AlertDialog.Builder(this).setTitle((pdf!=null||comicPages!=null)?tr("跳转页码","ページへ移動","Go to page"):tr("跳转章节","章へ移動","Go to chapter")).setView(input).setNegativeButton(tr("取消","キャンセル","Cancel"),null).setPositiveButton(tr("跳转","移動","Go"),(d,w)->{try{int n=Integer.parseInt(input.getText().toString());if(n<1||n>total())throw new Exception();active.page=n-1;active.offset=0;save();refresh();}catch(Exception e){toast(tr("输入的数字无效","無効な番号","Invalid number"));}}).show();
     }
     private void settings(){
         LinearLayout pane=vertical();pane.setPadding(dp(18),dp(12),dp(18),dp(12));TextView size=text(tr("字号：","文字サイズ：","Text size: ")+font,16,INK);pane.addView(size);
         SeekBar slider=new SeekBar(this);slider.setMax(20);slider.setProgress(font-12);pane.addView(slider);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean u){size.setText(tr("字号：","文字サイズ：","Text size: ")+(p+12));}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
-        RadioGroup themes=new RadioGroup(this);String[] names={tr("浅色","ライト","Light"),tr("护眼纸色","セピア","Sepia"),tr("深色","ダーク","Dark")};for(int i=0;i<names.length;i++){RadioButton r=new RadioButton(this);r.setId(1000+i);r.setText(names[i]);themes.addView(r);}themes.check(1000+theme);pane.addView(themes);
-        new AlertDialog.Builder(this).setTitle(tr("阅读外观","読書表示","Reading appearance")).setView(pane).setNegativeButton(tr("取消","キャンセル","Cancel"),null).setPositiveButton(tr("应用","適用","Apply"),(d,w)->{remember();font=slider.getProgress()+12;theme=themes.getCheckedRadioButtonId()-1000;save();refresh();}).show();
+        RadioGroup themes=new RadioGroup(this);String[] names={tr("浅色","ライト","Light"),tr("护眼纸色","セピア","Sepia"),tr("深色","ダーク","Dark"),"OLED",tr("跟随系统","システム","System")};for(int i=0;i<names.length;i++){RadioButton r=new RadioButton(this);r.setId(1000+i);r.setText(names[i]);themes.addView(r);}themes.check(1000+theme);pane.addView(themes);SeekBar lines=settingSlider(pane,tr("行距","行間","Line spacing"),20,lineGap);SeekBar letters=settingSlider(pane,tr("字距","字間","Letter spacing"),15,letterGap);SeekBar margins=settingSlider(pane,tr("页边距","余白","Margins"),30,marginExtra);
+        new AlertDialog.Builder(this).setTitle(tr("阅读外观","読書表示","Reading appearance")).setView(pane).setNegativeButton(tr("取消","キャンセル","Cancel"),null).setPositiveButton(tr("应用","適用","Apply"),(d,w)->{remember();lineGap=lines.getProgress();letterGap=letters.getProgress();marginExtra=margins.getProgress();font=slider.getProgress()+12;theme=themes.getCheckedRadioButtonId()-1000;save();refresh();}).show();
     }
     @Override public void onBackPressed(){if(browser!=null){if(browser.canGoBack())browser.goBack();else sources();}else if(active!=null||sourcesOpen)home();else super.onBackPressed();}
     @Override protected void onPause(){remember();if(browser!=null)CookieManager.getInstance().flush();super.onPause();}
-    @Override protected void onDestroy(){closeBrowser();closePdf();super.onDestroy();}
+    @Override protected void onDestroy(){autoScroll=false;readerHandler.removeCallbacksAndMessages(null);if(speech!=null)speech.shutdown();closeBrowser();closePdf();super.onDestroy();}
 }
