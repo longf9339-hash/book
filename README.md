@@ -2,6 +2,13 @@
 
 一款受 Apple Books 简洁阅读体验启发的独立安卓离线阅读器。无广告、无需应用账号，不使用苹果商标素材。在线书源使用 HTTPS，网站账号由网站管理。
 
+## v0.4.0
+- 主页合并书库与最近阅读筛选，保留独立书源入口；可将常用授权书源固定到主页底部。
+- 网页加载进度条；下载显示文件大小、百分比（服务器提供总大小时）、平均速度，可取消、重试。
+- 改善 HTTPS 跳转、同站 Referer、Cookie、响应文件名识别、超时与错误提示；支持长按链接下载。
+- 脚本生成或临时 blob 下载仍可能需要系统浏览器下载后手动导入。
+- 新增 Windows 一次性签名配置脚本 [scripts/setup-signing.ps1](scripts/setup-signing.ps1)，在安装 JDK 17 与 GitHub CLI 并登录后运行。私钥仅保存在本机及 GitHub Actions Secrets，禁止提交到公开仓库。新密钥不能匹配之前的临时 debug 签名。
+
 ## v0.3.0
 - 新增沉浸式全屏阅读，取消底部翻页栏；点击中间呼出顶部菜单，手势继续有效。
 - 支持 EPUB、PDF、TXT、Markdown、HTML/XHTML、FB2、DOCX、CBZ 和 JPG/PNG/WebP 等图片。DOCX、FB2、HTML 采用文本阅读，不保证原始排版。
@@ -20,7 +27,7 @@
 - Android 8.0+；原生 Java，无第三方运行库。
 
 ## APK
-前往 [Actions](https://github.com/longf9339-hash/book/actions)，选择成功的 Build APK，下载 LeafBooks-0.3.0-APK，解压安装。
+前往 [Actions](https://github.com/longf9339-hash/book/actions)，选择成功的 Build APK，下载 LeafBooks-0.4.0-APK，解压安装。
 
 ## 签名及覆盖安装
 应用 ID 保持为 io.leafbooks.reader，版本号递增。要覆盖安装，必须使用与已安装 APK 相同的私钥。v0.1.0 的 CI 使用临时 debug 签名，未保存私钥，无法保证与其覆盖安装兼容。
