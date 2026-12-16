@@ -6,7 +6,7 @@ def adb(*args, data=None):
     return subprocess.run(["adb", *args], input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True).stdout
 def sh(*args): return adb("shell",*args)
 def seed(path, data):
-    adb("exec-in","run-as",P,"sh","-c","cat > "+path,data=data)
+    adb("shell","-T",f"run-as {P} sh -c 'cat > {path}'",data=data)
 def screenshot(name):
     time.sleep(2)
     data=adb("exec-out","screencap","-p")
@@ -17,7 +17,7 @@ def tree():
     return ET.fromstring(adb("exec-out","cat","/sdcard/leaf-window.xml"))
 def tap_text(label):
     for n in tree().iter("node"):
-        if n.get("text","")==label or n.get("content-desc","")==label:
+        if " ".join(n.get("text","").split())==" ".join(label.split()) or " ".join(n.get("content-desc","").split())==" ".join(label.split()):
             x,y,r,b=map(int,re.findall(r"\d+",n.get("bounds","")))
             sh("input","tap",str((x+r)//2),str((y+b)//2));time.sleep(1.5);return
     raise RuntimeError("Missing actual UI element: "+label)
