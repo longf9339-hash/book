@@ -1,5 +1,15 @@
 # LeafBooks · 书页
 
+[![下载 Android APK](https://img.shields.io/badge/Android-下载最新版-896747?style=for-the-badge)](https://github.com/longf9339-hash/book/releases/latest)
+
+## 最新版下载
+
+- [下载 LeafBooks v0.5.0 APK](https://github.com/longf9339-hash/book/releases/download/v0.5.0/LeafBooks-0.5.0.apk)
+- [所有发布版本 / Releases](https://github.com/longf9339-hash/book/releases)
+- [构建记录 / Actions](https://github.com/longf9339-hash/book/actions)
+
+Android 8.0+，支持 arm64-v8a、armeabi-v7a、x86_64。正式发布使用固定 LeafBooks 签名，可覆盖使用相同签名的旧版；请勿卸载旧版来尝试升级。
+
 一款受 Apple Books 简洁阅读体验启发的独立安卓离线阅读器。无广告、无需应用账号，不使用苹果商标素材。在线书源使用 HTTPS，网站账号由网站管理。
 
 ## v0.4.1
@@ -33,7 +43,7 @@
 - Android 8.0+；原生 Java，无第三方运行库。
 
 ## APK
-前往 [Actions](https://github.com/longf9339-hash/book/actions)，选择成功的 Build APK，下载 LeafBooks-0.4.1-signed-APK（已配置私钥）或 LeafBooks-0.4.1-preview-debug-APK（测试版），解压安装。
+从页面顶部的 Releases 下载独立 APK，无需解压。Actions 保留开发构建记录。
 
 ## 签名及覆盖安装
 应用 ID 保持为 io.leafbooks.reader，版本号递增。要覆盖安装，必须使用与已安装 APK 相同的私钥。v0.1.0 的 CI 使用临时 debug 签名，未保存私钥，无法保证与其覆盖安装兼容。
@@ -43,13 +53,13 @@
 - LEAFBOOKS_KEY_ALIAS：密钥别名
 - LEAFBOOKS_KEY_PASSWORD：密钥密码
 
-如果无法取得旧私钥，可为后续版本创建新的专用私钥并安全备份。所有后续构建使用同一私钥。未配置时构建仍会生成临时 debug APK，但不保证覆盖升级。切勿直接卸载仍有书籍数据的旧版本；先备份原始文件。当前版本没有书库导出功能。
+如果无法取得旧私钥，可为后续版本创建新的专用私钥并安全备份。所有后续构建使用同一私钥。未配置时构建仍会生成临时 debug APK，但不保证覆盖升级。切勿直接卸载仍有书籍数据的旧版本；先备份原始文件。v0.5.0 支持本地 ZIP 备份与恢复。
 
 ## 本地编译
 JDK 17、Android SDK 35、Build Tools 35.0.0、Gradle 8.9。配置 ANDROID_HOME 或 local.properties，运行 `gradle :app:assembleDebug`。
 
 ## 当前限制
-EPUB 为无 DRM 文本阅读，尚不支持完整富文本排版、图片、笔记、云同步。TXT 支持 UTF-8、带 BOM 的 UTF-16 及 GB18030 回退；其他字符编码可能需要转换。PDF 使用 PdfRenderer。书籍导入后保存在应用私有目录。页面翻动为视口滚动，不是仿真翻书动画。
+支持无 DRM EPUB 原版资源渲染及纯文本模式；复杂排版仍需兼容性测试，笔记与标记在纯文本模式下使用，尚无云同步。TXT 支持 UTF-8、带 BOM 的 UTF-16 及 GB18030 回退；其他字符编码可能需要转换。PDF 使用 PdfRenderer。书籍导入后保存在应用私有目录。页面翻动为视口滚动，不是仿真翻书动画。
 
 MIT License.
 
