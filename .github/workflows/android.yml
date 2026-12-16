@@ -137,3 +137,26 @@ jobs:
           else
             gh release create v0.5.0 LeafBooks-0.5.0.apk libmobi-source.zip SHA256SUMS.txt --repo "$GH_REPO" --target "$SOURCE_SHA" --title "LeafBooks v0.5.0" --notes "Android 8.0+ · Persistent LeafBooks signing · APK, SHA-256 checksums and corresponding libmobi LGPL source. See README for features and limitations." --latest
           fi
+
+  gitee:
+    needs: publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Sync signed release to Gitee
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -n "$GITEE_TOKEN" || { echo "::error::GITEE_TOKEN is missing"; exit 1; }
+          mkdir -p dist
+          gh release download v0.5.0 --dir dist
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          python3 scripts/sync-gitee.py
