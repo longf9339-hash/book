@@ -22,7 +22,7 @@ tag="v0.5.0"
 notes=subprocess.check_output(["gh","release","view",tag,"--json","body","--jq",".body"],text=True).strip()
 data={"tag_name":tag,"name":"LeafBooks "+tag,"body":notes,"target_commitish":branch,"prerelease":False}
 r=s.get(base+"/releases/tags/"+tag,timeout=30)
-if r.status_code==404:
+if r.status_code==404 or (r.ok and (not r.content or r.json() is None)):
     release=api("POST","/releases",json=data)
 elif r.ok:
     release=r.json()
@@ -30,7 +30,7 @@ elif r.ok:
 else:
     raise RuntimeError("Release lookup HTTP "+str(r.status_code))
 path="/releases/"+str(release["id"])+"/attach_files"
-assets=api("GET",path)
+assets=api("GET",path) or []
 for name in ["LeafBooks-0.5.0.apk","libmobi-source.zip","SHA256SUMS.txt"]:
     for a in assets:
         if (a.get("name") or a.get("filename"))==name:
@@ -39,3 +39,15 @@ for name in ["LeafBooks-0.5.0.apk","libmobi-source.zip","SHA256SUMS.txt"]:
         a=api("POST",path,files={"file":(name,f)},data={"access_token":token})
     print("Uploaded",name)
 print("Gitee release:", "https://gitee.com/van0917/leafbook/releases/tag/"+tag)
+
+# Verify public downloads without credentials.
+import hashlib
+for name in ["LeafBooks-0.5.0.apk","libmobi-source.zip","SHA256SUMS.txt"]:
+    url="https://gitee.com/van0917/leafbook/releases/download/"+tag+"/"+name
+    response=requests.get(url,timeout=120)
+    response.raise_for_status()
+    expected=hashlib.sha256(pathlib.Path("dist",name).read_bytes()).hexdigest()
+    actual=hashlib.sha256(response.content).hexdigest()
+    if actual!=expected:
+        raise RuntimeError("Public download checksum mismatch: "+name)
+    print("Verified public download:",url,actual)
