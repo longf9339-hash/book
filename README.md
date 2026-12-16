@@ -1,6 +1,15 @@
 # LeafBooks · 书页
 
-一款受 Apple Books 简洁阅读体验启发的独立安卓离线阅读器。无广告、无需账号，不使用苹果商标素材，不申请网络权限。
+一款受 Apple Books 简洁阅读体验启发的独立安卓离线阅读器。无广告、无需应用账号，不使用苹果商标素材。在线书源使用 HTTPS，网站账号由网站管理。
+
+## v0.3.0
+- 新增沉浸式全屏阅读，取消底部翻页栏；点击中间呼出顶部菜单，手势继续有效。
+- 支持 EPUB、PDF、TXT、Markdown、HTML/XHTML、FB2、DOCX、CBZ 和 JPG/PNG/WebP 等图片。DOCX、FB2、HTML 采用文本阅读，不保证原始排版。
+- EPUB/FB2 提取内嵌封面，PDF 使用第一页，CBZ 使用首张图片；没有封面时保留替代封面。旧书库自动补充封面缓存。
+- 内置合法书源：Project Gutenberg、Standard Ebooks、青空文庫、DOAB、OpenStax、Wikisource；可配置自己的授权 HTTPS 书源。
+- WebView 保留网站 Cookie 和本地存储，网站会话过期时仍需重新登录。HTTPS 下载经确认后自动导入支持格式；不绕过 DRM 或访问限制。
+- 新增 INTERNET 权限仅用于在线书源，阅读与本地书库依然可离线使用。
+- 暂不支持 MOBI、AZW/AZW3、KFX、CBR、DjVu、CHM、RTF 及带 DRM 文件，建议使用有权转换的 EPUB/PDF。
 
 ## v0.2.0
 - 默认简体中文，可切换日本語、English，保存语言偏好。
@@ -11,7 +20,7 @@
 - Android 8.0+；原生 Java，无第三方运行库。
 
 ## APK
-前往 [Actions](https://github.com/longf9339-hash/book/actions)，选择成功的 Build APK，下载 LeafBooks-0.2.0-APK，解压安装。
+前往 [Actions](https://github.com/longf9339-hash/book/actions)，选择成功的 Build APK，下载 LeafBooks-0.3.0-APK，解压安装。
 
 ## 签名及覆盖安装
 应用 ID 保持为 io.leafbooks.reader，版本号递增。要覆盖安装，必须使用与已安装 APK 相同的私钥。v0.1.0 的 CI 使用临时 debug 签名，未保存私钥，无法保证与其覆盖安装兼容。
@@ -27,6 +36,6 @@
 JDK 17、Android SDK 35、Build Tools 35.0.0、Gradle 8.9。配置 ANDROID_HOME 或 local.properties，运行 `gradle :app:assembleDebug`。
 
 ## 当前限制
-EPUB 为无 DRM 文本阅读，尚不支持完整富文本排版、图片、笔记、云同步。TXT 使用 UTF-8。PDF 使用 PdfRenderer。书籍导入后保存在应用私有目录。页面翻动为视口滚动，不是仿真翻书动画。
+EPUB 为无 DRM 文本阅读，尚不支持完整富文本排版、图片、笔记、云同步。TXT 支持 UTF-8、带 BOM 的 UTF-16 及 GB18030 回退；其他字符编码可能需要转换。PDF 使用 PdfRenderer。书籍导入后保存在应用私有目录。页面翻动为视口滚动，不是仿真翻书动画。
 
 MIT License.
