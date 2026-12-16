@@ -36,4 +36,6 @@ Set-Secret "LEAFBOOKS_KEY_PASSWORD" $password
 Set-Secret "LEAFBOOKS_KEY_ALIAS" "leafbooks"
 Set-Secret "LEAFBOOKS_KEYSTORE_BASE64" ([Convert]::ToBase64String([IO.File]::ReadAllBytes($store)))
 Write-Host "Signing configured. Back up $dir privately; never commit it."
-Write-Host "Run the Build APK workflow again. Only APKs signed with this same key can upgrade one another."
+gh workflow run android.yml --ref main -R $repo
+if ($LASTEXITCODE -ne 0) { Write-Warning "Secrets saved. Start Build APK manually in GitHub Actions." }
+Write-Host "Only APKs signed with this same key can upgrade one another."
