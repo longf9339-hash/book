@@ -52,3 +52,5 @@ JDK 17、Android SDK 35、Build Tools 35.0.0、Gradle 8.9。配置 ANDROID_HOME 
 EPUB 为无 DRM 文本阅读，尚不支持完整富文本排版、图片、笔记、云同步。TXT 支持 UTF-8、带 BOM 的 UTF-16 及 GB18030 回退；其他字符编码可能需要转换。PDF 使用 PdfRenderer。书籍导入后保存在应用私有目录。页面翻动为视口滚动，不是仿真翻书动画。
 
 MIT License.
+
+<!-- Rebuild v0.4.1 after signing configuration. -->
