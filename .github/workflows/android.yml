@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -82,7 +84,10 @@ jobs:
         run: unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E "lib/(arm64-v8a|armeabi-v7a|x86_64)/libleafmobi.so"
       - name: Verify APK signing certificate
         run: |
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | tee "$RUNNER_TEMP/apk-cert.txt"
+          if [ "$APK_SIGNING_LABEL" = signed ]; then
+            grep -F "Signer #1 certificate SHA-256 digest: 49908fdb8d2e7acf0b567ec873d9c13a8c481eb2e8f5478c77e7a8b78f4263e4" "$RUNNER_TEMP/apk-cert.txt"
+          fi
       - name: Clean signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/leafbooks-signing.jks"
@@ -96,3 +101,39 @@ jobs:
           name: libmobi-corresponding-source
           path: ${{ runner.temp }}/libmobi-source.zip
           if-no-files-found: error
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: LeafBooks-*-signed-APK
+          path: dist/apk
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: libmobi-corresponding-source
+          path: dist/source
+      - name: Publish signed APK and corresponding LGPL source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s dist/apk/app-debug.apk
+          test -s dist/source/libmobi-source.zip
+          mv dist/apk/app-debug.apk dist/LeafBooks-0.5.0.apk
+          cp dist/source/libmobi-source.zip dist/libmobi-source.zip
+          cd dist
+          sha256sum LeafBooks-0.5.0.apk libmobi-source.zip > SHA256SUMS.txt
+          if gh release view v0.5.0 --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release upload v0.5.0 LeafBooks-0.5.0.apk libmobi-source.zip SHA256SUMS.txt --repo "$GH_REPO" --clobber
+          else
+            gh release create v0.5.0 LeafBooks-0.5.0.apk libmobi-source.zip SHA256SUMS.txt --repo "$GH_REPO" --target "$SOURCE_SHA" --title "LeafBooks v0.5.0" --notes "Android 8.0+ · Persistent LeafBooks signing · APK, SHA-256 checksums and corresponding libmobi LGPL source. See README for features and limitations." --latest
+          fi
