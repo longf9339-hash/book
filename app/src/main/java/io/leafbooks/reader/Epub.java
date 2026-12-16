@@ -28,10 +28,13 @@ final class Epub {
     private static Document xml(ZipFile z,String p)throws Exception{
         DocumentBuilderFactory f=DocumentBuilderFactory.newInstance();
         f.setNamespaceAware(true);
-        f.setFeature("http://apache.org/xml/features/disallow-doctype-decl",true);
-        f.setFeature("http://xml.org/sax/features/external-general-entities",false);
-        f.setFeature("http://xml.org/sax/features/external-parameter-entities",false);
-        return f.newDocumentBuilder().parse(new ByteArrayInputStream(bytes(z,p,4*1024*1024)));
+        String source=new String(bytes(z,p,4*1024*1024),StandardCharsets.UTF_8);
+        if(source.indexOf('\0')>=0||source.contains("<!DOCTYPE")||source.contains("<!ENTITY"))
+            throw new IOException("Unsupported XML declaration");
+        if(source.startsWith("\uFEFF"))source=source.substring(1);
+        javax.xml.parsers.DocumentBuilder builder=f.newDocumentBuilder();
+        builder.setEntityResolver((publicId,systemId)->{throw new org.xml.sax.SAXException("External XML entities disabled");});
+        return builder.parse(new org.xml.sax.InputSource(new StringReader(source)));
     }
     private static NodeList nodes(Document d,String tag){return d.getElementsByTagNameNS("*",tag);}
     private static String first(Document d,String tag){NodeList n=nodes(d,tag);return n.getLength()>0?n.item(0).getTextContent().trim():"";}
