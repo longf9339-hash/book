@@ -41,6 +41,19 @@ jobs:
             set -o pipefail
             "$MANAGER" --sdk_root="$SDK" "platforms;android-35" "build-tools;35.0.0"
           fi
+      - name: Prepare pinned libmobi (LGPL)
+        shell: bash
+        run: |
+          sdkmanager --sdk_root="$ANDROID_HOME" "ndk;27.2.12479018" "cmake;3.22.1"
+          git init app/src/main/cpp/libmobi
+          git -C app/src/main/cpp/libmobi remote add origin https://github.com/bfabiszewski/libmobi.git
+          git -C app/src/main/cpp/libmobi fetch --depth=1 origin 906274205c11944b628da1c553b255acb1af7c55
+          git -C app/src/main/cpp/libmobi checkout --detach FETCH_HEAD
+          test "$(git -C app/src/main/cpp/libmobi rev-parse HEAD)" = "906274205c11944b628da1c553b255acb1af7c55"
+          mkdir -p app/src/main/assets/licenses
+          cp third_party/LIBMOBI.md app/src/main/assets/licenses/
+          find app/src/main/cpp/libmobi -maxdepth 1 -type f \( -iname 'copying*' -o -iname 'license*' \) -exec cp {} app/src/main/assets/licenses/ \;
+          git -C app/src/main/cpp/libmobi archive --format=zip --prefix=libmobi/ HEAD > "$RUNNER_TEMP/libmobi-source.zip"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -65,6 +78,8 @@ jobs:
           LEAFBOOKS_KEY_ALIAS: ${{ secrets.LEAFBOOKS_KEY_ALIAS }}
           LEAFBOOKS_KEY_PASSWORD: ${{ secrets.LEAFBOOKS_KEY_PASSWORD }}
         run: gradle :app:assembleDebug --no-daemon --stacktrace
+      - name: Verify native libraries
+        run: unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E "lib/(arm64-v8a|armeabi-v7a|x86_64)/libleafmobi.so"
       - name: Verify APK signing certificate
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
@@ -75,4 +90,9 @@ jobs:
         with:
           name: LeafBooks-0.5.0-${{ env.APK_SIGNING_LABEL }}-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmobi-corresponding-source
+          path: ${{ runner.temp }}/libmobi-source.zip
           if-no-files-found: error
