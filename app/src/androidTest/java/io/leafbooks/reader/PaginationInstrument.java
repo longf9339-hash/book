@@ -16,10 +16,11 @@ public final class PaginationInstrument extends Instrumentation {
     @Override public void onStart(){
         Bundle result=new Bundle();
         try {
-            runOnMainSync(()->{
+            java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
+            runOnMainSync(()->{try{
                 StringBuilder text=new StringBuilder();
                 for(int i=0;i<300;i++)text.append(i).append(" 中文阅读完整行。日本語の文章。 English words and emoji 😀.\n");
-                text.append("A".repeat(10000)).append("\n最后一行。");
+                for(int i=0;i<10000;i++)text.append('A');text.append("\n最后一行。");
                 String content=text.toString();
                 for(int width:new int[]{320,600,900})for(int size:new int[]{22,35}){
                     TextView view=new TextView(getTargetContext());
@@ -49,7 +50,8 @@ public final class PaginationInstrument extends Instrumentation {
                 }
                 PagedText empty=new PagedText("",new TextPaint(),300,500,0,1);
                 check(empty.end(empty.pageFor(0))==0,"empty book");
-            });
+            }catch(Throwable error){failure.set(error);}});
+            if(failure.get()!=null)throw failure.get();
             result.putString("stream","\nLEAFBOOKS_PAGINATION_PASS\n");finish(Activity.RESULT_OK,result);
         } catch(Throwable error) {
             result.putString("stream","\nLEAFBOOKS_PAGINATION_FAIL: "+android.util.Log.getStackTraceString(error));finish(Activity.RESULT_CANCELED,result);
