@@ -184,7 +184,7 @@ public class MainActivity extends Activity {
         LinearLayout bar=horizontal();bar.addView(button(tr("‹ 书库","‹ 本棚","‹ Library"),this::home));
         TextView title=text(active.title,15,ink());title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         bar.addView(button("≡",this::contents));bar.addView(button("Aa",this::settings));bar.addView(button("⋯",this::readerTools));root.addView(bar);readerBar=bar;applyControls();
-        readerScroll=new ScrollView(this);readerScroll.setFillViewport(true);root.addView(readerScroll,new LinearLayout.LayoutParams(-1,0,1));
+        readerScroll=new ScrollView(this){@Override public boolean onInterceptTouchEvent(MotionEvent e){if(!autoScroll&&getChildAt(0) instanceof TextView)return false;return super.onInterceptTouchEvent(e);}@Override public boolean onTouchEvent(MotionEvent e){if(!autoScroll&&getChildAt(0) instanceof TextView)return true;return super.onTouchEvent(e);}};readerScroll.setFillViewport(true);root.addView(readerScroll,new LinearLayout.LayoutParams(-1,0,1));
         if(epub!=null&&getPreferences(0).getBoolean("rich_epub",true)){renderRich();return;}if(pdf!=null){
             try(PdfRenderer.Page p=pdf.openPage(active.page)){
                 float scale=Math.min(2f,Math.min(1800f/p.getWidth(),2400f/p.getHeight()));
@@ -224,9 +224,27 @@ public class MainActivity extends Activity {
         if(richView!=null){boolean vertical=getPreferences(0).getBoolean("vertical_epub",false);int direction=vertical?-delta:delta;if(richView.canScrollHorizontally(direction)){richView.scrollBy(direction*Math.max(1,richView.getWidth()),0);return;}if(vertical&&richView.canScrollVertically(delta)){richView.scrollBy(0,delta*Math.max(1,richView.getHeight()-dp(24)));return;}if(!vertical&&delta<0&&active.page>0){active.page--;active.offset=Integer.MIN_VALUE;save();refresh();return;}move(delta);return;}if(pdf!=null||comicPages!=null){move(delta);return;}
         View child=readerScroll.getChildAt(0);
         int max=child==null?0:Math.max(0,child.getHeight()-readerScroll.getHeight());
-        int current=readerScroll.getScrollY(),step=Math.max(dp(48),readerScroll.getHeight()-dp(28));
-        if(delta>0&&current<max-2){readerScroll.smoothScrollTo(0,Math.min(max,current+step));return;}
-        if(delta<0&&current>2){readerScroll.smoothScrollTo(0,Math.max(0,current-step));return;}
+        int current=readerScroll.getScrollY(),next=current;
+        if(child instanceof TextView){
+            TextView body=(TextView)child;android.text.Layout layout=body.getLayout();
+            if(layout!=null){
+                int pad=body.getTotalPaddingTop(),height=Math.max(1,readerScroll.getHeight()-pad-body.getTotalPaddingBottom());
+                int line=layout.getLineForVertical(Math.max(0,current-pad));
+                java.util.ArrayList<Integer> starts=new java.util.ArrayList<>();starts.add(0);
+                for(int first=0;first<layout.getLineCount();){
+                    int end=first+1;
+                    while(end<layout.getLineCount()&&layout.getLineBottom(end)-layout.getLineTop(first)<=height)end++;
+                    if(end>=layout.getLineCount())break;
+                    int y=Math.min(max,layout.getLineTop(end)+pad);
+                    if(y>starts.get(starts.size()-1))starts.add(y);
+                    first=end;
+                }
+                if(starts.get(starts.size()-1)<max)starts.add(max);
+                if(delta>0){for(int y:starts)if(y>current+2){next=y;break;}}
+                else {for(int y:starts)if(y<current-2)next=y;else break;}
+            }
+        }else next=Math.max(0,Math.min(max,current+delta*Math.max(1,readerScroll.getHeight())));
+        if(next!=current){readerScroll.scrollTo(0,next);readerScroll.setTranslationX(delta*dp(32));readerScroll.setAlpha(.82f);readerScroll.animate().translationX(0).alpha(1).setDuration(150).start();remember();return;}
         if(delta<0&&active.page>0){move(-1);ScrollView target=readerScroll;target.post(()->{View c=target.getChildAt(0);if(c!=null)target.scrollTo(0,Math.max(0,c.getHeight()-target.getHeight()));});}
         else move(delta);
     }
@@ -234,7 +252,7 @@ public class MainActivity extends Activity {
         if(active==null||readerScroll==null)return super.dispatchTouchEvent(e);
         int action=e.getActionMasked();float x=e.getRawX(),y=e.getRawY();
         if(action==MotionEvent.ACTION_DOWN){int[] pos=new int[2];readerScroll.getLocationOnScreen(pos);tracking=y>=pos[1]&&y<pos[1]+readerScroll.getHeight()&&x>=pos[0]&&x<pos[0]+readerScroll.getWidth();downX=x;downY=y;downTime=e.getEventTime();brightnessStart=getWindow().getAttributes().screenBrightness;if(brightnessStart<0)brightnessStart=.5f;}
-        if(action==MotionEvent.ACTION_MOVE&&tracking&&downX<dp(24)&&Math.abs(y-downY)>dp(25)){WindowManager.LayoutParams a=getWindow().getAttributes();a.screenBrightness=Math.max(.05f,Math.min(1f,brightnessStart+(downY-y)/Math.max(1,readerScroll.getHeight())));getWindow().setAttributes(a);return true;}if(action==MotionEvent.ACTION_POINTER_DOWN||action==MotionEvent.ACTION_CANCEL)tracking=false; if(action==MotionEvent.ACTION_MOVE&&tracking&&richView!=null&&!getPreferences(0).getBoolean("vertical_epub",false)&&Math.max(Math.abs(x-downX),Math.abs(y-downY))>dp(12))return true;
+        if(action==MotionEvent.ACTION_MOVE&&tracking&&downX<dp(24)&&Math.abs(y-downY)>dp(25)){WindowManager.LayoutParams a=getWindow().getAttributes();a.screenBrightness=Math.max(.05f,Math.min(1f,brightnessStart+(downY-y)/Math.max(1,readerScroll.getHeight())));getWindow().setAttributes(a);return true;}if(action==MotionEvent.ACTION_POINTER_DOWN||action==MotionEvent.ACTION_CANCEL)tracking=false; if(action==MotionEvent.ACTION_MOVE&&tracking&&((richView!=null&&!getPreferences(0).getBoolean("vertical_epub",false))||(!autoScroll&&readerScroll.getChildAt(0) instanceof TextView&&e.getEventTime()-downTime<350))&&Math.max(Math.abs(x-downX),Math.abs(y-downY))>dp(12)){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();return true;}
         if(action==MotionEvent.ACTION_UP&&tracking){tracking=false;float dx=x-downX,dy=y-downY;long elapsed=e.getEventTime()-downTime;int delta=0;
             if((gestures&1)!=0&&Math.abs(dx)>dp(65)&&Math.abs(dx)>Math.abs(dy)*1.6f&&elapsed<900)delta=dx<0?1:-1;
             else if(Math.abs(dx)<dp(10)&&Math.abs(dy)<dp(10)&&elapsed<250){int[] pos=new int[2];readerScroll.getLocationOnScreen(pos);float fraction=(x-pos[0])/readerScroll.getWidth();if(fraction>=.22f&&fraction<=.78f){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();controls=!controls;applyControls();return true;}if((gestures&2)!=0){if(fraction<.22f)delta=-1;else if(fraction>.78f)delta=1;}}
