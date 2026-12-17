@@ -156,7 +156,7 @@ jobs:
           if gh release view v0.5.1 --repo "$GH_REPO" >/dev/null 2>&1; then
             gh release upload v0.5.1 LeafBooks-0.5.1.apk libmobi-source.zip SHA256SUMS.txt --repo "$GH_REPO" --clobber
           else
-            gh release create v0.5.1 LeafBooks-0.5.1.apk libmobi-source.zip SHA256SUMS.txt --repo "$GH_REPO" --target "$SOURCE_SHA" --title "LeafBooks v0.5.1" --notes "Android 8.0+ · 完整行分页、后台按需加载、连续滚动、阅读进度保存优化。固定签名，支持同签名覆盖安装。APK、SHA-256 校验和及 libmobi LGPL 对应源码。" --latest
+            gh release create v0.5.1 LeafBooks-0.5.1.apk libmobi-source.zip SHA256SUMS.txt --repo "$GH_REPO" --target "$SOURCE_SHA" --title "LeafBooks v0.5.1" --notes "Android 8.0+ · 完整行分页、TXT 章节识别与目录跳转、后台按需加载、连续滚动、阅读位置保存优化。固定签名，支持同签名覆盖安装。APK、SHA-256 校验和及 libmobi LGPL 对应源码。" --latest
           fi
 
   gitee:
