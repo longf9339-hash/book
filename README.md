@@ -2,13 +2,18 @@
 
 一款受 Apple Books 阅读体验启发的轻量级安卓阅读器。免费开源、无广告、无需应用账号，支持离线阅读。
 
-## 下载 v0.5.0
+## 下载 v0.5.1
 
-- **[国内下载（Gitee）](https://gitee.com/van0917/leafbook/releases/download/v0.5.0/LeafBooks-0.5.0.apk)**
-- [国际下载（GitHub）](https://github.com/longf9339-hash/book/releases/download/v0.5.0/LeafBooks-0.5.0.apk)
+- **[国内下载（Gitee）](https://gitee.com/van0917/leafbook/releases/download/v0.5.1/LeafBooks-0.5.1.apk)**
+- [国际下载（GitHub）](https://github.com/longf9339-hash/book/releases/download/v0.5.1/LeafBooks-0.5.1.apk)
 - [历史版本与更新记录](https://github.com/longf9339-hash/book/releases)
 
 Android 8.0+，支持 arm64-v8a、armeabi-v7a、x86_64。
+
+## v0.5.1 更新
+
+- 文本按完整行分页，后台按需计算页面，支持左右、上下翻页和连续滚动。
+- 优化 EPUB 原版排版、漫画图片适配、文字搜索及阅读位置保存。
 
 ## 主要功能
 
@@ -36,3 +41,4 @@ Android 8.0+，支持 arm64-v8a、armeabi-v7a、x86_64。
 原生 Android Java 开发，MIT License。Kindle 格式解析使用 LGPL libmobi，详见 [第三方许可及源码说明](third_party/LIBMOBI.md)，对应源码随发行版提供。
 
 欢迎体验、反馈与贡献。
+

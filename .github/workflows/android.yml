@@ -88,12 +88,33 @@ jobs:
           if [ "$APK_SIGNING_LABEL" = signed ]; then
             grep -F "Signer #1 certificate SHA-256 digest: 49908fdb8d2e7acf0b567ec873d9c13a8c481eb2e8f5478c77e7a8b78f4263e4" "$RUNNER_TEMP/apk-cert.txt"
           fi
+      - name: Build pagination regression test APK
+        env:
+          LEAFBOOKS_STORE_PASSWORD: ${{ secrets.LEAFBOOKS_STORE_PASSWORD }}
+          LEAFBOOKS_KEY_ALIAS: ${{ secrets.LEAFBOOKS_KEY_ALIAS }}
+          LEAFBOOKS_KEY_PASSWORD: ${{ secrets.LEAFBOOKS_KEY_PASSWORD }}
+        run: gradle :app:assembleDebugAndroidTest --no-daemon --stacktrace
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run pagination regression on Android 34
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash scripts/test-pagination.sh
       - name: Clean signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/leafbooks-signing.jks"
       - uses: actions/upload-artifact@v4
         with:
-          name: LeafBooks-0.5.0-${{ env.APK_SIGNING_LABEL }}-APK
+          name: LeafBooks-0.5.1-${{ env.APK_SIGNING_LABEL }}-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
@@ -128,14 +149,14 @@ jobs:
           set -euo pipefail
           test -s dist/apk/app-debug.apk
           test -s dist/source/libmobi-source.zip
-          mv dist/apk/app-debug.apk dist/LeafBooks-0.5.0.apk
+          mv dist/apk/app-debug.apk dist/LeafBooks-0.5.1.apk
           cp dist/source/libmobi-source.zip dist/libmobi-source.zip
           cd dist
-          sha256sum LeafBooks-0.5.0.apk libmobi-source.zip > SHA256SUMS.txt
-          if gh release view v0.5.0 --repo "$GH_REPO" >/dev/null 2>&1; then
-            gh release upload v0.5.0 LeafBooks-0.5.0.apk libmobi-source.zip SHA256SUMS.txt --repo "$GH_REPO" --clobber
+          sha256sum LeafBooks-0.5.1.apk libmobi-source.zip > SHA256SUMS.txt
+          if gh release view v0.5.1 --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release upload v0.5.1 LeafBooks-0.5.1.apk libmobi-source.zip SHA256SUMS.txt --repo "$GH_REPO" --clobber
           else
-            gh release create v0.5.0 LeafBooks-0.5.0.apk libmobi-source.zip SHA256SUMS.txt --repo "$GH_REPO" --target "$SOURCE_SHA" --title "LeafBooks v0.5.0" --notes "Android 8.0+ · Persistent LeafBooks signing · APK, SHA-256 checksums and corresponding libmobi LGPL source. See README for features and limitations." --latest
+            gh release create v0.5.1 LeafBooks-0.5.1.apk libmobi-source.zip SHA256SUMS.txt --repo "$GH_REPO" --target "$SOURCE_SHA" --title "LeafBooks v0.5.1" --notes "Android 8.0+ · 完整行分页、后台按需加载、连续滚动、阅读进度保存优化。固定签名，支持同签名覆盖安装。APK、SHA-256 校验和及 libmobi LGPL 对应源码。" --latest
           fi
 
   gitee:
@@ -157,6 +178,7 @@ jobs:
           set -euo pipefail
           test -n "$GITEE_TOKEN" || { echo "::error::GITEE_TOKEN is missing"; exit 1; }
           mkdir -p dist
-          gh release download v0.5.0 --dir dist
+          gh release download v0.5.1 --dir dist
           (cd dist && sha256sum -c SHA256SUMS.txt)
           python3 scripts/sync-gitee.py
+

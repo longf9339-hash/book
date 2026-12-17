@@ -6,8 +6,9 @@ android {
         applicationId 'io.leafbooks.reader'
         minSdk 26
         targetSdk 34
-        versionCode 7
-        versionName '0.5.0'
+        versionCode 8
+        versionName '0.5.1'
+        testInstrumentationRunner 'io.leafbooks.reader.PaginationInstrument'
     }
     // Use the original signing key when supplied; otherwise keep debug builds installable.
     def keyPath = System.getenv('LEAFBOOKS_KEYSTORE_PATH')
@@ -34,3 +35,4 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
