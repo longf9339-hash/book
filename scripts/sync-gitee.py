@@ -1,10 +1,10 @@
-import os, subprocess, tempfile, pathlib, requests
+import os, subprocess, tempfile, pathlib, requests, time, hashlib
 token=os.environ["GITEE_TOKEN"]
 base="https://gitee.com/api/v5/repos/van0917/leafbook"
 s=requests.Session()
 s.headers["Authorization"]="Bearer "+token
 def api(method,path="",**kw):
-    r=s.request(method,base+path,timeout=90,**kw)
+    r=s.request(method,base+path,timeout=(30,300),**kw)
     if not r.ok:
         raise RuntimeError(f"Gitee {method} {path}: HTTP {r.status_code}")
     return r.json() if r.content else None
@@ -30,14 +30,27 @@ elif r.ok:
 else:
     raise RuntimeError("Release lookup HTTP "+str(r.status_code))
 path="/releases/"+str(release["id"])+"/attach_files"
-assets=api("GET",path) or []
 for name in ["LeafBooks-0.5.0.apk","libmobi-source.zip","SHA256SUMS.txt"]:
-    for a in assets:
-        if (a.get("name") or a.get("filename"))==name:
-            api("DELETE",path+"/"+str(a["id"]))
-    with open("dist/"+name,"rb") as f:
-        a=api("POST",path,files={"file":(name,f)},data={"access_token":token})
-    print("Uploaded",name)
+    url="https://gitee.com/van0917/leafbook/releases/download/"+tag+"/"+name
+    expected=hashlib.sha256(pathlib.Path("dist",name).read_bytes()).hexdigest()
+    for attempt in range(4):
+        try:
+            current=requests.get(url,timeout=(20,90))
+            if current.ok and hashlib.sha256(current.content).hexdigest()==expected:
+                print("Already verified",name)
+                break
+            assets=api("GET",path) or []
+            for asset in assets:
+                if (asset.get("name") or asset.get("filename"))==name:
+                    api("DELETE",path+"/"+str(asset["id"]))
+            with open("dist/"+name,"rb") as f:
+                api("POST",path,files={"file":(name,f)},data={"access_token":token})
+            print("Uploaded",name)
+            break
+        except (requests.RequestException,RuntimeError) as e:
+            if attempt==3: raise RuntimeError("Upload failed: "+name) from None
+            print("Retry",name,attempt+1,type(e).__name__)
+            time.sleep(10*(attempt+1))
 print("Gitee release:", "https://gitee.com/van0917/leafbook/releases/tag/"+tag)
 
 # Verify public downloads without credentials.
