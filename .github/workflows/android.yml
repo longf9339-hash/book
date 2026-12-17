@@ -109,12 +109,17 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: bash scripts/test-pagination.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LeafBooks-0.5.2-reader-regression-screenshot
+          path: screenshots/pagination-screen.png
+          if-no-files-found: error
       - name: Clean signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/leafbooks-signing.jks"
       - uses: actions/upload-artifact@v4
         with:
-          name: LeafBooks-0.5.1-${{ env.APK_SIGNING_LABEL }}-APK
+          name: LeafBooks-0.5.2-${{ env.APK_SIGNING_LABEL }}-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
@@ -149,14 +154,14 @@ jobs:
           set -euo pipefail
           test -s dist/apk/app-debug.apk
           test -s dist/source/libmobi-source.zip
-          mv dist/apk/app-debug.apk dist/LeafBooks-0.5.1.apk
+          mv dist/apk/app-debug.apk dist/LeafBooks-0.5.2.apk
           cp dist/source/libmobi-source.zip dist/libmobi-source.zip
           cd dist
-          sha256sum LeafBooks-0.5.1.apk libmobi-source.zip > SHA256SUMS.txt
-          if gh release view v0.5.1 --repo "$GH_REPO" >/dev/null 2>&1; then
-            gh release upload v0.5.1 LeafBooks-0.5.1.apk libmobi-source.zip SHA256SUMS.txt --repo "$GH_REPO" --clobber
+          sha256sum LeafBooks-0.5.2.apk libmobi-source.zip > SHA256SUMS.txt
+          if gh release view v0.5.2 --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release upload v0.5.2 LeafBooks-0.5.2.apk libmobi-source.zip SHA256SUMS.txt --repo "$GH_REPO" --clobber
           else
-            gh release create v0.5.1 LeafBooks-0.5.1.apk libmobi-source.zip SHA256SUMS.txt --repo "$GH_REPO" --target "$SOURCE_SHA" --title "LeafBooks v0.5.1" --notes "Android 8.0+ · 完整行分页、TXT 章节识别与目录跳转、后台按需加载、连续滚动、阅读位置保存优化。固定签名，支持同签名覆盖安装。APK、SHA-256 校验和及 libmobi LGPL 对应源码。" --latest
+            gh release create v0.5.2 LeafBooks-0.5.2.apk libmobi-source.zip SHA256SUMS.txt --repo "$GH_REPO" --target "$SOURCE_SHA" --title "LeafBooks v0.5.2" --notes "Android 8.0+ · 修复每页仅一行的排版问题，保留完整行分页、TXT 章节目录和阅读进度。新增真实阅读界面填充率回归测试。固定签名，支持同签名覆盖安装。APK、SHA-256 校验和及 libmobi LGPL 对应源码。" --latest
           fi
 
   gitee:
@@ -178,7 +183,7 @@ jobs:
           set -euo pipefail
           test -n "$GITEE_TOKEN" || { echo "::error::GITEE_TOKEN is missing"; exit 1; }
           mkdir -p dist
-          gh release download v0.5.1 --dir dist
+          gh release download v0.5.2 --dir dist
           (cd dist && sha256sum -c SHA256SUMS.txt)
           python3 scripts/sync-gitee.py
 

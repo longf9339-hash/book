@@ -6,8 +6,8 @@ android {
         applicationId 'io.leafbooks.reader'
         minSdk 26
         targetSdk 34
-        versionCode 8
-        versionName '0.5.1'
+        versionCode 9
+        versionName '0.5.2'
         testInstrumentationRunner 'io.leafbooks.reader.PaginationInstrument'
     }
     // Use the original signing key when supplied; otherwise keep debug builds installable.

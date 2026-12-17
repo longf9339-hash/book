@@ -13,6 +13,70 @@ import android.widget.TextView;
 public final class PaginationInstrument extends Instrumentation {
     @Override public void onCreate(Bundle args){super.onCreate(args);start();}
     private static void check(boolean value,String message){if(!value)throw new AssertionError(message);}
+    private static Object field(Object target,String name)throws Exception{
+        java.lang.reflect.Field f=target.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(target);
+    }
+    private static void call(Object target,String name,Class<?>[] types,Object... args)throws Exception{
+        java.lang.reflect.Method m=target.getClass().getDeclaredMethod(name,types);m.setAccessible(true);m.invoke(target,args);
+    }
+    private int[] readerState(MainActivity activity)throws Exception{
+        java.util.concurrent.atomic.AtomicReference<int[]> result=new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
+        runOnMainSync(()->{try{
+            android.widget.ScrollView scroll=(android.widget.ScrollView)field(activity,"readerScroll");
+            if(scroll==null||Boolean.TRUE.equals(field(activity,"pageBusy"))||!(scroll.getChildAt(0) instanceof TextView))return;
+            TextView body=(TextView)scroll.getChildAt(0);Layout layout=body.getLayout();
+            if(layout==null||layout.getText().length()!=body.length()||body.length()==0)return;
+            int available=scroll.getHeight()-body.getPaddingTop()-body.getPaddingBottom();
+            int[] pos=new int[2];scroll.getLocationOnScreen(pos);
+            result.set(new int[]{(Integer)field(activity,"pageStart"),(Integer)field(activity,"pageEnd"),layout.getLineCount(),layout.getHeight(),available,pos[0],pos[1],scroll.getWidth(),scroll.getHeight()});
+        }catch(Throwable error){failure.set(error);}});
+        if(failure.get()!=null)throw new IllegalStateException(failure.get());return result.get();
+    }
+    private int[] waitReader(MainActivity activity,int oldStart)throws Exception{
+        for(int attempt=0;attempt<100;attempt++){
+            int[] state=readerState(activity);
+            if(state!=null&&state[0]!=oldStart){android.os.SystemClock.sleep(220);int[] stable=readerState(activity);if(stable!=null&&stable[0]==state[0]&&stable[4]==state[4])return stable;}
+            android.os.SystemClock.sleep(100);
+        }
+        throw new AssertionError("actual reader timed out");
+    }
+    private void density(int[] state){
+        check(state[2]>=4,"real reader page has only "+state[2]+" lines");
+        check(state[3]*100L>=state[4]*65L,"real reader underfilled: "+state[3]+" / "+state[4]);
+        check(state[3]<=state[4],"real reader clips text: "+state[3]+" / "+state[4]);
+    }
+    private void swipe(int[] state,boolean forward){
+        float left=state[5]+state[7]*.2f,right=state[5]+state[7]*.8f,y=state[6]+state[8]*.55f;
+        float from=forward?right:left,to=forward?left:right;long down=android.os.SystemClock.uptimeMillis();
+        for(int k=0;k<=5;k++){int action=k==0?android.view.MotionEvent.ACTION_DOWN:k==5?android.view.MotionEvent.ACTION_UP:android.view.MotionEvent.ACTION_MOVE;
+            android.view.MotionEvent e=android.view.MotionEvent.obtain(down,android.os.SystemClock.uptimeMillis(),action,from+(to-from)*k/5f,y,0);
+            e.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);sendPointerSync(e);e.recycle();android.os.SystemClock.sleep(35);
+        }
+    }
+    private void realReaderRegression()throws Exception{
+        android.content.Context context=getTargetContext();
+        String id="a0000000-0000-4000-8000-000000000001";
+        StringBuilder sample=new StringBuilder();
+        for(int i=0;i<160;i++){if(i%4==0)sample.append("第").append(i/4+1).append("章 测试章节\n");sample.append(i).append(" 测试正文：完整显示每一行文字，验证阅读界面使用真实可用高度，不重复也不遗漏。日本語と English mixed text.\n");}
+        try(java.io.FileOutputStream file=new java.io.FileOutputStream(new java.io.File(context.getFilesDir(),id+".txt"))){file.write(sample.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+        org.json.JSONObject book=new org.json.JSONObject().put("id",id).put("title","LeafBooks 分页回归测试").put("author","Test fixture").put("type","txt").put("page",0).put("offset",0).put("anchor",-1);
+        context.getSharedPreferences("MainActivity",0).edit().clear().putString("books",new org.json.JSONArray().put(book).toString()).putBoolean("txt_chapter_breaks",false).putBoolean("continuous_text",false).putInt("font",19).putInt("lineGap",5).commit();
+        android.content.Intent intent=new android.content.Intent(context,MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        MainActivity activity=(MainActivity)startActivitySync(intent);
+        try{
+            java.util.concurrent.atomic.AtomicReference<Throwable> error=new java.util.concurrent.atomic.AtomicReference<>();
+            runOnMainSync(()->{try{Object first=((java.util.ArrayList<?>)field(activity,"books")).get(0);call(activity,"open",new Class<?>[]{first.getClass()},first);}catch(Throwable t){error.set(t);}});
+            if(error.get()!=null)throw new IllegalStateException(error.get());
+            int[] first=waitReader(activity,-1);check(first[0]==0,"first page is not at start");density(first);
+            android.graphics.Bitmap screenshot=getUiAutomation().takeScreenshot();
+            if(screenshot!=null){try(java.io.FileOutputStream out=new java.io.FileOutputStream(new java.io.File(context.getFilesDir(),"pagination-screen.png"))){screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);}screenshot.recycle();}
+            int[] page=first;
+            for(int i=0;i<3;i++){swipe(page,true);int[] next=waitReader(activity,page[0]);check(next[0]==page[1],"actual next swipe repeats or skips text");density(next);page=next;}
+            swipe(page,false);int[] prev=waitReader(activity,page[0]);check(prev[1]==page[0],"actual previous swipe repeats or skips text");density(prev);
+            android.util.Log.i("LeafBooksTest","REAL_READER_DENSITY_PASS "+first[2]+" lines; "+first[3]+"/"+first[4]+" px");
+        }finally{runOnMainSync(activity::finish);}
+    }
     @Override public void onStart(){
         Bundle result=new Bundle();
         try {
@@ -57,10 +121,14 @@ public final class PaginationInstrument extends Instrumentation {
                     PagedText reflow=new PagedText(content,new TextPaint(view.getPaint()),width+50,height-40,8f,1.15f,chapters.offsets(),selected);
                     check(reflow.pageFor(selected)==selected,"reflow shifted reading start");
                 }
+                TextPaint densePaint=new TextPaint();densePaint.setTextSize(28);
+                PagedText dense=new PagedText(content,densePaint,400,600,5,1.15f);
+                check(dense.end(0)>100,"dense page stopped after one sentence");
                 PagedText empty=new PagedText("",new TextPaint(),300,500,0,1);
                 check(empty.end(empty.pageFor(0))==0,"empty book");
             }catch(Throwable error){failure.set(error);}});
             if(failure.get()!=null)throw failure.get();
+            realReaderRegression();
             result.putString("stream","\nLEAFBOOKS_PAGINATION_PASS\n");finish(Activity.RESULT_OK,result);
         } catch(Throwable error) {
             result.putString("stream","\nLEAFBOOKS_PAGINATION_FAIL: "+android.util.Log.getStackTraceString(error));finish(Activity.RESULT_CANCELED,result);

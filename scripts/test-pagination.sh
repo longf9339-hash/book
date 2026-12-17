@@ -8,3 +8,7 @@ if ! grep -F LEAFBOOKS_PAGINATION_PASS /tmp/leafbooks-pagination.txt || grep -F 
   adb logcat -d -b crash
   exit 1
 fi
+adb logcat -d -s LeafBooksTest:I '*:S' | grep -F REAL_READER_DENSITY_PASS
+mkdir -p screenshots
+adb exec-out run-as io.leafbooks.reader cat files/pagination-screen.png > screenshots/pagination-screen.png
+test -s screenshots/pagination-screen.png
