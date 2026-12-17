@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as tmp:
     ask.chmod(0o700)
     env=dict(os.environ,GIT_ASKPASS=str(ask),GIT_TERMINAL_PROMPT="0")
     subprocess.run(["git","push","https://gitee.com/van0917/leafbook.git","HEAD:refs/heads/"+branch],env=env,check=True)
-tag="v0.5.2"
+tag="v0.5.3"
 # Store corresponding LGPL source on an immutable Git branch, not the attachment API.
 archive=pathlib.Path("dist/libmobi-source.zip").read_bytes()
 source_hash=hashlib.sha256(archive).hexdigest()[:12]
@@ -70,7 +70,7 @@ elif r.ok:
 else:
     raise RuntimeError("Release lookup HTTP "+str(r.status_code))
 path="/releases/"+str(release["id"])+"/attach_files"
-for name in ["LeafBooks-0.5.2.apk","SHA256SUMS.txt"]:
+for name in ["LeafBooks-0.5.3.apk","SHA256SUMS.txt"]:
     url="https://gitee.com/van0917/leafbook/releases/download/"+tag+"/"+name
     expected=hashlib.sha256(pathlib.Path("dist",name).read_bytes()).hexdigest()
     for attempt in range(4):
@@ -95,7 +95,7 @@ print("Gitee release:", "https://gitee.com/van0917/leafbook/releases/tag/"+tag)
 
 # Verify public downloads without credentials.
 import hashlib
-for name in ["LeafBooks-0.5.2.apk","SHA256SUMS.txt"]:
+for name in ["LeafBooks-0.5.3.apk","SHA256SUMS.txt"]:
     url="https://gitee.com/van0917/leafbook/releases/download/"+tag+"/"+name
     expected=hashlib.sha256(pathlib.Path("dist",name).read_bytes()).hexdigest()
     for attempt in range(6):

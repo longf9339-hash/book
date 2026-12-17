@@ -12,3 +12,6 @@ adb logcat -d -s LeafBooksTest:I '*:S' | grep -F REAL_READER_DENSITY_PASS
 mkdir -p screenshots
 adb exec-out run-as io.leafbooks.reader cat files/pagination-screen.png > screenshots/pagination-screen.png
 test -s screenshots/pagination-screen.png
+adb logcat -d -s LeafBooksTest:I '*:S' | grep -F REAL_EPUB3_PASS
+adb exec-out run-as io.leafbooks.reader cat files/epub-screen.png > screenshots/epub-screen.png
+test -s screenshots/epub-screen.png

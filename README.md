@@ -2,17 +2,20 @@
 
 一款受 Apple Books 阅读体验启发的轻量级安卓阅读器。免费开源、无广告、无需应用账号，支持离线阅读。
 
-## 下载 v0.5.2
+## 下载 v0.5.3
 
-- **[国内下载（Gitee）](https://gitee.com/van0917/leafbook/releases/download/v0.5.2/LeafBooks-0.5.2.apk)**
-- [国际下载（GitHub）](https://github.com/longf9339-hash/book/releases/download/v0.5.2/LeafBooks-0.5.2.apk)
+- **[国内下载（Gitee）](https://gitee.com/van0917/leafbook/releases/download/v0.5.3/LeafBooks-0.5.3.apk)**
+- [国际下载（GitHub）](https://github.com/longf9339-hash/book/releases/download/v0.5.3/LeafBooks-0.5.3.apk)
 - [历史版本与更新记录](https://github.com/longf9339-hash/book/releases)
 
 Android 8.0+，支持 arm64-v8a、armeabi-v7a、x86_64。
 
-## v0.5.2 更新
+## v0.5.3 更新
 
-- 修复真实阅读界面中页面高度计算错误导致每页仅一行的问题。
+- 解析 EPUB3 nav 目录、嵌套章节与锚点，兼容 EPUB2 NCX。
+- 阅读工具栏覆盖显示，呼出、关闭不改变阅读区域大小。
+- EPUB 横向分页使用实际 CSS 页宽绝对定位，减少累积偏移。
+- 保留 TXT 完整行分页与阅读数据。
 
 - 文本按完整行分页，按原文字符区间定位，支持左右、上下翻页和连续滚动。
 - TXT 自动识别章节标题（第一章、Chapter 1、序章等），支持目录跳转；默认尽量填满页面，可在阅读设置中开启章节另起一页；原文、书签和标记位置不变。

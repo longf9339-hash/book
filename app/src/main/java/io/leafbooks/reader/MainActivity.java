@@ -25,7 +25,7 @@ public class MainActivity extends Activity {
     private static final int[] COVERS={0xff775046,0xff345c59,0xff354a68,0xff876a39,0xff65516f};
     private final ArrayList<Book> books=new ArrayList<>();
     private LinearLayout root, shelf; private LinearLayout tabletDetail; private int readerAccent=ACCENT; private ScrollView readerScroll;
-    private WebView richView; private Book active; private Epub epub; private PdfRenderer pdf;
+    private WebView richView; private String pendingEpubFragment=""; private Book active; private Epub epub; private PdfRenderer pdf;
     private ArrayList<String> comicPages; private LinearLayout readerBar; private boolean controls=false; private WebView browser; private boolean sourcesOpen=false; private boolean downloading=false;
     private static final String[] SOURCE_NAMES={"Project Gutenberg","Standard Ebooks","青空文庫","DOAB","OpenStax","Wikisource"};
     private static final String[] SOURCE_URLS={"https://www.gutenberg.org/","https://standardebooks.org/ebooks","https://www.aozora.gr.jp/","https://doabooks.org/","https://openstax.org/subjects","https://wikisource.org/"};
@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(color==0xff171717?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     }
     private void home(){
-        remember();loadGeneration++;cancelPages();textLoading=false;cachedText=null;cachedChapters=null;cachedTextBook=null;closeRich();tabletDetail=null;autoScroll=false;if(speech!=null)speech.stop();closeBrowser();sourcesOpen=false;closePdf();active=null;epub=null;comicPages=null;readerScroll=null;controls=false;screen(PAPER);
+        remember();loadGeneration++;cancelPages();textLoading=false;cachedText=null;cachedChapters=null;cachedTextBook=null;pendingEpubFragment="";closeRich();tabletDetail=null;autoScroll=false;if(speech!=null)speech.stop();closeBrowser();sourcesOpen=false;closePdf();active=null;epub=null;comicPages=null;readerScroll=null;controls=false;screen(PAPER);
         LinearLayout top=horizontal();top.setPadding(dp(22),dp(compact()?2:18),dp(14),dp(4));
         TextView name=text(recent?tr("最近阅读","最近読んだ本","Recently read"):tr("书库","本棚","Library"),compact()?23:32,INK);name.setTypeface(null,Typeface.BOLD);top.addView(name,new LinearLayout.LayoutParams(0,-2,1));TextView add=button("＋",this::pick);add.setContentDescription(tr("导入图书","本を追加","Import book"));add.setBackground(bg(0xffeee8df,24));top.addView(add,new LinearLayout.LayoutParams(dp(44),dp(44)));top.addView(button("⚙",this::libraryTools));root.addView(top);
         TextView sub=text(tr("LEAFBOOKS · 私人书库","LEAFBOOKS · マイライブラリ","LEAFBOOKS · YOUR LIBRARY"),11,0xff81786e);sub.setPadding(dp(24),dp(4),dp(20),dp(16));
@@ -191,16 +191,16 @@ public class MainActivity extends Activity {
     private int total(){return epub!=null?epub.chapters.size():pdf!=null?pdf.getPageCount():comicPages!=null?comicPages.size():1;}
     private boolean dark(){return theme==2||theme==3||(theme==4&&(getResources().getConfiguration().uiMode&48)==32);} private int paper(){return theme==3?Color.BLACK:dark()?0xff171717:theme==1?0xfff3e6ca:PAPER;}
     private int ink(){return dark()?0xffe5dfd4:INK;}
-    private void remember(){if(active!=null){if(readingStarted>0){long now=SystemClock.elapsedRealtime();String key="reading_ms_"+active.id;getPreferences(0).edit().putLong(key,getPreferences(0).getLong(key,0)+Math.max(0,now-readingStarted)).apply();readingStarted=now;}if(readerScroll!=null&&pageIndex!=null){if(!pageBusy){int anchor=readingAnchor();if(anchor>=0)active.anchor=anchor;active.offset=0;float progress=active.anchor/(float)Math.max(1,pageIndex.text.length());getPreferences(0).edit().putInt("progress_"+active.id,Math.min(100,(int)(100*(active.page+progress)/Math.max(1,total())))).apply();}}else if(readerScroll!=null&&!pageBusy){if(richView!=null)active.anchor=-1;active.offset=richView!=null?(getPreferences(0).getBoolean("vertical_epub",false)?richView.getScrollX():-1-Math.max(0,Math.round(richView.getScrollX()/(float)Math.max(1,richView.getWidth())))):readerScroll.getScrollY();View child=readerScroll.getChildAt(0);float fraction=richView!=null?0:child==null?0:Math.max(0,Math.min(1f,active.offset/(float)Math.max(1,child.getHeight()-readerScroll.getHeight())));getPreferences(0).edit().putInt("progress_"+active.id,Math.min(100,(int)(100*(active.page+fraction)/Math.max(1,total())))).apply();}save();}}
+    private void remember(){if(active!=null){if(readingStarted>0){long now=SystemClock.elapsedRealtime();String key="reading_ms_"+active.id;getPreferences(0).edit().putLong(key,getPreferences(0).getLong(key,0)+Math.max(0,now-readingStarted)).apply();readingStarted=now;}if(readerScroll!=null&&pageIndex!=null){if(!pageBusy){int anchor=readingAnchor();if(anchor>=0)active.anchor=anchor;active.offset=0;float progress=active.anchor/(float)Math.max(1,pageIndex.text.length());getPreferences(0).edit().putInt("progress_"+active.id,Math.min(100,(int)(100*(active.page+progress)/Math.max(1,total())))).apply();}}else if(readerScroll!=null&&!pageBusy&&(!(richView instanceof ReaderWebView)||((ReaderWebView)richView).ready)){if(richView!=null)active.anchor=-1;active.offset=richView!=null?(getPreferences(0).getBoolean("vertical_epub",false)?richView.getScrollX():-1-(richView instanceof ReaderWebView?((ReaderWebView)richView).logicalPage:Math.max(0,Math.round(richView.getScrollX()/(float)Math.max(1,richView.getWidth()))))):readerScroll.getScrollY();View child=readerScroll.getChildAt(0);float fraction=richView!=null?0:child==null?0:Math.max(0,Math.min(1f,active.offset/(float)Math.max(1,child.getHeight()-readerScroll.getHeight())));getPreferences(0).edit().putInt("progress_"+active.id,Math.min(100,(int)(100*(active.page+fraction)/Math.max(1,total())))).apply();}save();}}
     private void closePdf(){if(pdf!=null){try{pdf.close();}catch(Exception ignored){}pdf=null;}if(pdfFd!=null){try{pdfFd.close();}catch(Exception ignored){}pdfFd=null;}if(pageBitmap!=null){pageBitmap.recycle();pageBitmap=null;}}
     private void closeRich(){if(richView!=null){richView.stopLoading();if(richView.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)richView.getParent()).removeView(richView);richView.destroy();richView=null;}}
     private void render()throws Exception{cancelPages();closeRich();
         active.page=Math.max(0,Math.min(total()-1,active.page));readerAccent=coverAccent(active);screen(paper());
         if(pageBitmap!=null){pageBitmap.recycle();pageBitmap=null;}
         LinearLayout bar=horizontal();bar.addView(button(tr("‹ 书库","‹ 本棚","‹ Library"),this::home));
-        TextView title=text(active.title,15,ink());readerTitle=title;title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        bar.addView(button("≡",this::contents));bar.addView(button("Aa",this::settings));bar.addView(button("⋯",this::readerTools));root.addView(bar);readerBar=bar;applyControls();
-        readerScroll=new ScrollView(this){@Override public boolean onInterceptTouchEvent(MotionEvent e){if(!continuous()&&getChildAt(0) instanceof TextView)return false;return super.onInterceptTouchEvent(e);}@Override public boolean onTouchEvent(MotionEvent e){if(!continuous()&&getChildAt(0) instanceof TextView)return true;return super.onTouchEvent(e);}};readerScroll.setFillViewport(true);root.addView(readerScroll,new LinearLayout.LayoutParams(-1,0,1));
+        TextView title=text(epub==null?active.title:epub.chapters.get(active.page).name,15,ink());readerTitle=title;title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        bar.addView(button("≡",this::contents));bar.addView(button("Aa",this::settings));bar.addView(button("⋯",this::readerTools));FrameLayout readerStage=new FrameLayout(this);root.addView(readerStage,new LinearLayout.LayoutParams(-1,0,1));readerBar=bar;bar.setBackgroundColor(paper());bar.setElevation(dp(5));applyControls();
+        readerScroll=new ScrollView(this){@Override public boolean onInterceptTouchEvent(MotionEvent e){if(!continuous()&&getChildAt(0) instanceof TextView)return false;return super.onInterceptTouchEvent(e);}@Override public boolean onTouchEvent(MotionEvent e){if(!continuous()&&getChildAt(0) instanceof TextView)return true;return super.onTouchEvent(e);}};readerScroll.setFillViewport(true);readerStage.addView(readerScroll,new FrameLayout.LayoutParams(-1,-1));readerStage.addView(bar,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
         if(epub!=null&&!continuous()&&getPreferences(0).getBoolean("rich_epub",true)){renderRich();return;}if(pdf!=null){
             try(PdfRenderer.Page p=pdf.openPage(active.page)){
                 float scale=Math.min(2f,Math.min(1800f/p.getWidth(),2400f/p.getHeight()));
@@ -230,12 +230,13 @@ public class MainActivity extends Activity {
         if(width<=0||height<=0)return;
         final Book book=active;final int chapter=book.page;final Epub chapters=epub;final String cached=cachedTextBook==book?cachedText:null;
         final TextPaint paint=new TextPaint(body.getPaint());final float spacing=body.getLineSpacingExtra(),multiplier=body.getLineSpacingMultiplier();
-        final PagedText existing=pageIndex;final TxtChapters detected=cachedTextBook==book?cachedChapters:null;final boolean chapterBreaks=getPreferences(0).getBoolean("txt_chapter_breaks",false);final boolean scrolling=continuous();final int generation=++pageGeneration;
+        final String plainFragment=pendingEpubFragment;pendingEpubFragment="";final PagedText existing=pageIndex;final TxtChapters detected=cachedTextBook==book?cachedChapters:null;final boolean chapterBreaks=getPreferences(0).getBoolean("txt_chapter_breaks",false);final boolean scrolling=continuous();final int generation=++pageGeneration;
         if(pageTask!=null)pageTask.cancel(true);pageBusy=true;pendingAnchor=anchor;
         pageTask=textWorker.submit(()->{try{
             String content=existing!=null?existing.text:chapters!=null?Epub.chapter(file(book),chapters.chapters.get(chapter)).toString():cached!=null?cached:BookFormats.text(file(book),book.type).toString();
-            PagedText index=existing!=null&&existing.width==width&&existing.height==height?existing:new PagedText(content,paint,width,height,spacing,multiplier,detected!=null&&chapterBreaks?detected.offsets():new int[0],anchor);
-            int page=anchor>=0?index.pageFor(anchor):index.pageForLegacyPixels(legacyPixels<0?(legacyPixels==Integer.MIN_VALUE?Integer.MAX_VALUE:(int)Math.min(Integer.MAX_VALUE,(-1L-legacyPixels)*height)):legacyPixels);
+            int effectiveAnchor=chapters!=null&&!plainFragment.isEmpty()?Epub.fragmentOffset(file(book),chapters.chapters.get(chapter),plainFragment,content):anchor;
+            PagedText index=existing!=null&&existing.width==width&&existing.height==height?existing:new PagedText(content,paint,width,height,spacing,multiplier,detected!=null&&chapterBreaks?detected.offsets():new int[0],effectiveAnchor);
+            int page=effectiveAnchor>=0?index.pageFor(effectiveAnchor):index.pageForLegacyPixels(legacyPixels<0?(legacyPixels==Integer.MIN_VALUE?Integer.MAX_VALUE:(int)Math.min(Integer.MAX_VALUE,(-1L-legacyPixels)*height)):legacyPixels);
             int start=page,end=index.end(page);
             if(scrolling){for(int n=1;n<6&&end<content.length();n++){if(chapterBreaks&&detected!=null&&detected.indexAt(end)!=detected.indexAt(start))break;end=index.end(end);}}
             final int last=end;final String visible=content.substring(start,index.displayEnd(start,last));
@@ -247,24 +248,69 @@ public class MainActivity extends Activity {
         }catch(java.util.concurrent.CancellationException ignored){}catch(Exception error){runOnUiThread(()->{if(generation==pageGeneration&&viewport==readerScroll){pageBusy=false;toast(tr("分页失败","ページ分割に失敗","Pagination failed"));}});}});
     }
     private static final class ReaderWebView extends WebView {
+        boolean ready=false,turning=false;int logicalPage=0,lastPage=0;double stride=0,cssX=0;
         ReaderWebView(Context context){super(context);}
-        int maxHorizontal(){return Math.max(0,computeHorizontalScrollRange()-computeHorizontalScrollExtent());}
+    }
+    // Measure the actual CSS viewport, then snap to absolute column coordinates.
+    // EPUB authored JavaScript is blocked by a response CSP; only this app-owned script runs.
+    private void snapRich(ReaderWebView web,int requested,String fragment,boolean initial){
+        if(richView!=web||web.turning)return;
+        web.turning=true;
+        String target=org.json.JSONObject.quote(fragment==null?"":fragment);
+        String script="(function(){var b=document.body,d=document.scrollingElement||document.documentElement;if(!b)return null;"
+            +"var pitch=b.getBoundingClientRect().width;if(!(pitch>0))return null;"
+            +"var tail=window.__leafbooksTail;if(tail&&tail.parentNode)tail.remove();"
+            +"var max=Math.max(0,d.scrollWidth-d.clientWidth),last=Math.max(0,Math.round(max/pitch));"
+            +"var wanted="+requested+",frag="+target+";"
+            +"if(frag){var el=document.getElementById(frag)||document.getElementsByName(frag)[0];if(el){var left=el.getBoundingClientRect().left+window.scrollX;wanted=Math.floor((left+2)/pitch);}else wanted=0;}"
+            +"wanted=Math.max(0,Math.min(last,wanted));"
+            +"if(last>0&&max<last*pitch){tail=document.createElement('span');window.__leafbooksTail=tail;tail.style.cssText='position:absolute!important;display:block!important;visibility:hidden!important;pointer-events:none!important;top:0!important;height:1px!important;width:1px!important;left:'+((last+1)*pitch-1)+'px!important';b.appendChild(tail);}"
+            +"window.scrollTo(wanted*pitch,0);return [wanted,last,pitch,window.scrollX];})()";
+        web.evaluateJavascript(script,value->{if(richView!=web)return;web.turning=false;
+            try{JSONArray data=new JSONArray(value);web.logicalPage=data.getInt(0);web.lastPage=data.getInt(1);web.stride=data.getDouble(2);web.cssX=data.getDouble(3);web.ready=true;remember();}
+            catch(Exception error){if(initial)web.postDelayed(()->{if(richView==web&&!web.ready)snapRich(web,requested,fragment,false);},180);}
+        });
+    }
+    private void gotoEpub(Epub.TocEntry entry){
+        if(active==null||epub==null)return;active.page=entry.chapter;active.offset=0;active.anchor=-1;
+        pendingEpubFragment=entry.fragment;save();refresh();
     }
     private void renderRich(){
         final File book=file(active);final String chapter=epub.chapters.get(active.page).path;final int offset=active.offset;
-        boolean vertical=getPreferences(0).getBoolean("vertical_epub",false),spread=landscape()&&getPreferences(0).getBoolean("spread_epub",false); int margin=16+marginExtra;
-        String css="html{background:#"+String.format(Locale.ROOT,"%06x",paper()&0xffffff)+";color:#"+String.format(Locale.ROOT,"%06x",ink()&0xffffff)+";}body{font-size:"+font+"px;line-height:"+(1.2+lineGap/20.0)+";letter-spacing:"+letterGap/100.0+"em;margin:"+(16+marginExtra)+"px;}img,svg{max-width:100%;height:auto;}"+(vertical?"html{writing-mode:vertical-rl;}body{height:90vh;}":"html{width:100%!important;height:100%!important;overflow-x:auto!important;overflow-y:hidden!important;}body{margin:"+margin+"px!important;box-sizing:border-box!important;width:calc(100vw - "+(2*margin)+"px)!important;height:calc(100vh - "+(2*margin)+"px)!important;max-height:none!important;column-fill:auto!important;column-count:"+(spread?2:1)+"!important;column-gap:"+(2*margin)+"px!important;overflow:visible!important;overflow-wrap:anywhere;orphans:1!important;widows:1!important;}body *{max-width:100%!important;box-sizing:border-box;}p,li,blockquote{orphans:1!important;widows:1!important;}img,svg,video,object{max-width:100%!important;max-height:calc(100vh - "+(2*margin)+"px)!important;object-fit:contain;break-inside:avoid;}pre{white-space:pre-wrap;}table{max-width:100%;}");
-        ReaderWebView w=new ReaderWebView(this);richView=w;w.setBackgroundColor(paper());WebSettings ws=w.getSettings();ws.setJavaScriptEnabled(false);ws.setAllowFileAccess(false);ws.setAllowContentAccess(false);ws.setBlockNetworkLoads(true);ws.setDomStorageEnabled(false);ws.setSupportMultipleWindows(false);
-        w.setWebViewClient(new WebViewClient(){@Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){return RichBook.response(book,request.getUrl().toString(),chapter,css);}@Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){String p=request.getUrl().getPath();if(!"leafbooks.invalid".equals(request.getUrl().getHost())||p==null)return true;for(int i=0;i<epub.chapters.size();i++)if(("/"+epub.chapters.get(i).path).equals(p)&&i!=active.page){active.page=i;active.offset=0;active.anchor=-1;refresh();return true;}return !("/"+chapter).equals(p);}@Override public void onPageFinished(WebView view,String url){view.postDelayed(()->{if(richView==view){if(vertical)view.scrollTo(offset,0);else {int page=offset==Integer.MIN_VALUE?Integer.MAX_VALUE:offset<0?-1-offset:offset/Math.max(1,view.getHeight());int max=view instanceof ReaderWebView?((ReaderWebView)view).maxHorizontal():Integer.MAX_VALUE;view.scrollTo((int)Math.min(max,(long)page*Math.max(1,view.getWidth())),0);}}},200);}});
-        readerScroll.setFillViewport(true);readerScroll.addView(w,new ScrollView.LayoutParams(-1,-1));readerScroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{int h=b-t;if(h>0&&w.getLayoutParams().height!=h){w.getLayoutParams().height=h;w.requestLayout();}});w.loadUrl(RichBook.url(chapter));
+        final String fragment=pendingEpubFragment;pendingEpubFragment="";
+        boolean vertical=getPreferences(0).getBoolean("vertical_epub",false),spread=landscape()&&getPreferences(0).getBoolean("spread_epub",false);int margin=16+marginExtra;
+        String css="html{background:#"+String.format(Locale.ROOT,"%06x",paper()&0xffffff)+";color:#"+String.format(Locale.ROOT,"%06x",ink()&0xffffff)+";}body{font-size:"+font+"px;line-height:"+(1.2+lineGap/20.0)+";letter-spacing:"+letterGap/100.0+"em;}img,svg{max-width:100%;height:auto;}"
+            +(vertical?"html{writing-mode:vertical-rl;}body{height:90vh;margin:"+margin+"px;}":
+              "html{margin:0!important;padding:0!important;width:100%!important;height:100%!important;overflow-x:auto!important;overflow-y:hidden!important;scroll-behavior:auto!important;scrollbar-width:none!important;}"+
+              "body{position:relative!important;margin:0!important;padding:"+margin+"px!important;box-sizing:border-box!important;width:100vw!important;height:100vh!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;column-fill:auto!important;column-width:auto!important;column-count:"+(spread?2:1)+"!important;column-gap:"+(2*margin)+"px!important;overflow:visible!important;overflow-wrap:anywhere;orphans:1!important;widows:1!important;}"+
+              "body *{max-width:100%!important;box-sizing:border-box;}p,li,blockquote{orphans:1!important;widows:1!important;}img,svg,video,object{max-width:100%!important;max-height:calc(100vh - "+(2*margin)+"px)!important;object-fit:contain;break-inside:avoid;}pre{white-space:pre-wrap;}table{max-width:100%;}");
+        ReaderWebView w=new ReaderWebView(this);richView=w;w.setBackgroundColor(paper());w.setHorizontalScrollBarEnabled(false);w.setVerticalScrollBarEnabled(false);w.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        WebSettings ws=w.getSettings();ws.setJavaScriptEnabled(!vertical);ws.setJavaScriptCanOpenWindowsAutomatically(false);ws.setAllowFileAccess(false);ws.setAllowContentAccess(false);ws.setBlockNetworkLoads(true);ws.setDomStorageEnabled(false);ws.setSupportMultipleWindows(false);ws.setUseWideViewPort(true);ws.setLoadWithOverviewMode(false);ws.setTextZoom(100);
+        w.setWebViewClient(new WebViewClient(){
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){return RichBook.response(book,request.getUrl().toString(),chapter,css);}
+            @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
+                Uri uri=request.getUrl();String p=uri.getPath();if(!"https".equals(uri.getScheme())||!"leafbooks.invalid".equals(uri.getHost())||p==null)return true;
+                int index=epub.chapterIndex(p.startsWith("/")?p.substring(1):p);if(index<0)return true;
+                String f=uri.getFragment();if(index==active.page&&vertical)return false;
+                if(index==active.page&&f!=null&&!f.isEmpty()){snapRich(w,w.logicalPage,f,false);return true;}
+                if(index!=active.page){gotoEpub(new Epub.TocEntry("",index,f==null?"":f,0));return true;}return true;
+            }
+            @Override public void onPageFinished(WebView view,String url){view.postDelayed(()->{if(richView!=view||w.ready)return;
+                if(vertical){if(fragment.isEmpty())view.scrollTo(offset,0);w.ready=true;return;}
+                int page=offset==Integer.MIN_VALUE?Integer.MAX_VALUE:offset<0?-1-offset:offset/Math.max(1,view.getHeight());snapRich(w,page,fragment,true);
+            },300);}
+        });
+        readerScroll.setFillViewport(true);readerScroll.addView(w,new ScrollView.LayoutParams(-1,-1));
+        readerScroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{int h=b-t;if(h>0&&w.getLayoutParams().height!=h){w.getLayoutParams().height=h;w.requestLayout();}});
+        w.loadUrl(RichBook.url(chapter)+(vertical&&!fragment.isEmpty()?"#"+Uri.encode(fragment):""));
     }
     private Bitmap cropWhite(Bitmap b){int w=b.getWidth(),h=b.getHeight(),left=w,top=h,right=0,bottom=0;for(int y=0;y<h;y+=4)for(int x=0;x<w;x+=4){int c=b.getPixel(x,y);if(Color.red(c)<235||Color.green(c)<235||Color.blue(c)<235){left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}}if(right<=left||bottom<=top)return b;left=Math.max(0,left-12);top=Math.max(0,top-12);right=Math.min(w,right+13);bottom=Math.min(h,bottom+13);Bitmap result=Bitmap.createBitmap(b,left,top,right-left,bottom-top);if(result!=b)b.recycle();return result;}
     private void attachZoom(ImageView image){final float[] zoom={1f};ScaleGestureDetector detector=new ScaleGestureDetector(this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){@Override public boolean onScale(ScaleGestureDetector d){zoom[0]=Math.max(1f,Math.min(4f,zoom[0]*d.getScaleFactor()));image.setScaleX(zoom[0]);image.setScaleY(zoom[0]);return true;}});image.setOnTouchListener((v,e)->{detector.onTouchEvent(e);return detector.isInProgress()||e.getPointerCount()>1;});}
     private void applyControls(){
         if(readerBar!=null)readerBar.setVisibility(controls?View.VISIBLE:View.GONE);
         int flags=dark()?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-        if(!controls)flags|=View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
-        getWindow().getDecorView().setSystemUiVisibility(flags);
+        flags|=View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+        if(getWindow().getDecorView().getSystemUiVisibility()!=flags)getWindow().getDecorView().setSystemUiVisibility(flags);
     }
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus&&active!=null)applyControls();}
     private boolean verticalPaging(){return getPreferences(0).getBoolean("vertical_paging",false);}
@@ -272,10 +318,9 @@ public class MainActivity extends Activity {
         if(active==null||readerScroll==null)return;
         if(richView!=null){boolean vertical=getPreferences(0).getBoolean("vertical_epub",false);
             if(!vertical&&richView instanceof ReaderWebView){
-                ReaderWebView web=(ReaderWebView)richView;int width=Math.max(1,web.getWidth()),max=web.maxHorizontal();
-                int current=Math.max(0,Math.round(web.getScrollX()/(float)width)),last=Math.max(0,Math.round(max/(float)width));
-                int next=current+delta;
-                if(next>=0&&next<=last){web.scrollTo((int)Math.min(max,(long)next*width),0);remember();return;}
+                ReaderWebView web=(ReaderWebView)richView;if(!web.ready||web.turning)return;
+                int next=web.logicalPage+delta;
+                if(next>=0&&next<=web.lastPage){snapRich(web,next,"",false);return;}
                 if(delta<0&&active.page>0){active.page--;active.offset=Integer.MIN_VALUE;active.anchor=-1;save();refresh();return;}if(delta>0)move(1);return;
             }
             int direction=vertical?-delta:delta;if(richView.canScrollHorizontally(direction)){richView.scrollBy(direction*Math.max(1,richView.getWidth()),0);return;}if(vertical&&richView.canScrollVertically(delta)){richView.scrollBy(0,delta*Math.max(1,richView.getHeight()-dp(24)));return;}if(!vertical&&delta<0&&active.page>0){active.page--;active.offset=Integer.MIN_VALUE;active.anchor=-1;save();refresh();return;}move(delta);return;}if(pdf!=null||comicPages!=null){move(delta);return;}
@@ -288,7 +333,7 @@ public class MainActivity extends Activity {
     @Override public boolean dispatchTouchEvent(MotionEvent e){
         if(active==null||readerScroll==null)return super.dispatchTouchEvent(e);
         int action=e.getActionMasked();float x=e.getRawX(),y=e.getRawY();
-        if(action==MotionEvent.ACTION_DOWN){int[] pos=new int[2];readerScroll.getLocationOnScreen(pos);tracking=y>=pos[1]&&y<pos[1]+readerScroll.getHeight()&&x>=pos[0]&&x<pos[0]+readerScroll.getWidth();downX=x;downY=y;downTime=e.getEventTime();brightnessStart=getWindow().getAttributes().screenBrightness;if(brightnessStart<0)brightnessStart=.5f;}
+        if(action==MotionEvent.ACTION_DOWN){if(controls&&readerBar!=null){int[] toolbar=new int[2];readerBar.getLocationOnScreen(toolbar);if(x>=toolbar[0]&&x<toolbar[0]+readerBar.getWidth()&&y>=toolbar[1]&&y<toolbar[1]+readerBar.getHeight()){tracking=false;return super.dispatchTouchEvent(e);}}int[] pos=new int[2];readerScroll.getLocationOnScreen(pos);tracking=y>=pos[1]&&y<pos[1]+readerScroll.getHeight()&&x>=pos[0]&&x<pos[0]+readerScroll.getWidth();downX=x;downY=y;downTime=e.getEventTime();brightnessStart=getWindow().getAttributes().screenBrightness;if(brightnessStart<0)brightnessStart=.5f;}
         if(action==MotionEvent.ACTION_MOVE&&tracking&&!verticalPaging()&&!continuous()&&downX<dp(24)&&Math.abs(y-downY)>dp(25)){WindowManager.LayoutParams a=getWindow().getAttributes();a.screenBrightness=Math.max(.05f,Math.min(1f,brightnessStart+(downY-y)/Math.max(1,readerScroll.getHeight())));getWindow().setAttributes(a);return true;}if(action==MotionEvent.ACTION_POINTER_DOWN||action==MotionEvent.ACTION_CANCEL)tracking=false; if(action==MotionEvent.ACTION_MOVE&&tracking&&(!autoScroll&&!continuous()&&e.getPointerCount()==1&&e.getEventTime()-downTime<600)&&Math.max(Math.abs(x-downX),Math.abs(y-downY))>dp(12)){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();return true;}
         if(action==MotionEvent.ACTION_UP&&tracking){tracking=false;float dx=x-downX,dy=y-downY;if(continuous()&&Math.abs(dy)>dp(48)&&Math.abs(dy)>Math.abs(dx)&&pageIndex!=null&&!pageBusy){if(dy<0&&!readerScroll.canScrollVertically(1)){turn(1);return true;}if(dy>0&&!readerScroll.canScrollVertically(-1)){turn(-1);return true;}}long elapsed=e.getEventTime()-downTime;int delta=0;
             if((gestures&1)!=0&&elapsed<1500&&(!continuous()||Math.abs(dx)>Math.abs(dy))){float primary=verticalPaging()?dy:dx,secondary=verticalPaging()?dx:dy;if(Math.abs(primary)>dp(48)&&Math.abs(primary)>Math.abs(secondary)*1.3f)delta=primary<0?1:-1;}
@@ -401,7 +446,9 @@ public class MainActivity extends Activity {
             int current=chapters.indexAt(Math.max(0,book.anchor));
             AlertDialog dialog=new AlertDialog.Builder(this).setTitle(tr("TXT 章节目录","TXT 目次","TXT contents")).setSingleChoiceItems(labels,current,(d,w)->{d.dismiss();if(active!=book)return;book.anchor=chapters.entries.get(w).offset;book.offset=0;save();refresh();}).setNegativeButton(tr("取消","キャンセル","Cancel"),null).create();dialog.show();if(current>=0)dialog.getListView().setSelection(current);return;
         }
-        if(epub!=null){String[] names=new String[total()];for(int i=0;i<names.length;i++)names[i]=(i+1)+" · "+epub.chapters.get(i);new AlertDialog.Builder(this).setTitle(tr("章节目录","目次","Contents")).setItems(names,(d,w)->{active.page=w;active.offset=0;active.anchor=-1;refresh();}).show();return;}if(total()==1)return;EditText input=new EditText(this);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);input.setHint("1 – "+total());
+        if(epub!=null){final Epub opened=epub;String[] names=new String[opened.toc.size()];int current=-1;
+            for(int i=0;i<names.length;i++){Epub.TocEntry e=opened.toc.get(i);StringBuilder label=new StringBuilder();for(int j=0;j<Math.min(e.depth,5);j++)label.append("　");label.append(e.title);names[i]=label.toString();if(current<0&&e.chapter==active.page)current=i;}
+            AlertDialog dialog=new AlertDialog.Builder(this).setTitle(tr("章节目录","目次","Contents")).setSingleChoiceItems(names,current,(d,w)->{d.dismiss();if(epub==opened)gotoEpub(opened.toc.get(w));}).setNegativeButton(tr("取消","キャンセル","Cancel"),null).create();dialog.show();if(current>=0)dialog.getListView().setSelection(current);return;}if(total()==1)return;EditText input=new EditText(this);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);input.setHint("1 – "+total());
         new AlertDialog.Builder(this).setTitle((pdf!=null||comicPages!=null)?tr("跳转页码","ページへ移動","Go to page"):tr("跳转章节","章へ移動","Go to chapter")).setView(input).setNegativeButton(tr("取消","キャンセル","Cancel"),null).setPositiveButton(tr("跳转","移動","Go"),(d,w)->{try{int n=Integer.parseInt(input.getText().toString());if(n<1||n>total())throw new Exception();active.page=n-1;active.offset=0;active.anchor=-1;save();refresh();}catch(Exception e){toast(tr("输入的数字无效","無効な番号","Invalid number"));}}).show();
     }
     private void settings(){
