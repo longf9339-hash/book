@@ -69,6 +69,22 @@ public final class PaginationInstrument extends Instrumentation {
             runOnMainSync(()->{try{Object first=((java.util.ArrayList<?>)field(activity,"books")).get(0);call(activity,"open",new Class<?>[]{first.getClass()},first);}catch(Throwable t){error.set(t);}});
             if(error.get()!=null)throw new IllegalStateException(error.get());
             int[] first=waitReader(activity,-1);check(first[0]==0,"first page is not at start");density(first);
+            // Confirm actual in-app dialog displays the offline notice in all supported languages.
+            java.util.concurrent.atomic.AtomicReference<Throwable> noticeFailure=new java.util.concurrent.atomic.AtomicReference<>();
+            runOnMainSync(()->{try{
+                java.lang.reflect.Field language=MainActivity.class.getDeclaredField("lang");language.setAccessible(true);
+                java.lang.reflect.Method notice=MainActivity.class.getDeclaredMethod("showDisclaimer");notice.setAccessible(true);
+                int original=language.getInt(activity);
+                try{for(int l=0;l<3;l++){language.setInt(activity,l);android.app.AlertDialog dialog=(android.app.AlertDialog)notice.invoke(activity);try{
+                    TextView message=dialog.findViewById(android.R.id.message);
+                    check(message!=null&&message.getText().toString().equals(Disclaimer.body(l)),"disclaimer missing or localized incorrectly");
+                }finally{dialog.dismiss();}}}finally{language.setInt(activity,original);}
+            }catch(Throwable t){noticeFailure.set(t);}});
+            if(noticeFailure.get()!=null)throw new IllegalStateException(noticeFailure.get());
+            android.util.Log.i("LeafBooksTest","DISCLAIMER_UI_PASS Chinese/Japanese/English");
+            android.os.SystemClock.sleep(350);
+            first=waitReader(activity,-1);density(first);
+
             android.graphics.Bitmap screenshot=getUiAutomation().takeScreenshot();
             if(screenshot!=null){try(java.io.FileOutputStream out=new java.io.FileOutputStream(new java.io.File(context.getFilesDir(),"pagination-screen.png"))){screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);}screenshot.recycle();}
             int[] page=first;
